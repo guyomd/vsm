@@ -91,7 +91,11 @@ if __name__ == "__main__":
     # Load (a, b) parameters values:
     # --> NB: values obtained for counts/densities already scaled at individual cell areas!
     if args.use_bootstrap_results is None:
-        grt_prms = np.loadtxt(os.path.join(prms.output_dir, 'ab_values.txt'), delimiter=';')
+        try:
+            grt_prms = np.loadtxt(os.path.join(prms.output_dir, 'ab_values.txt'), delimiter=';')
+        except FileNotFoundError:
+            raise FileNotFoundError("No ab_values.txt file found in directory " + prms.output_dir + "." +
+                                    "\n--> Did you forget to specity command-line option '-u bootstrap' ?")
     else:
         grt_prms = np.loadtxt(os.path.join(prms.output_dir, f'ab_values_{args.use_bootstrap_results[0]}.txt'),
                               delimiter=';')
