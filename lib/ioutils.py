@@ -28,6 +28,8 @@ class ParameterSet():
         self.is_mc_automatic = False
         self.nb_bootstrap_samples = 0  # When 0: Bootstrap resampling deactivated
         self.perturb_magnitudes = False  # Activate/De-activate the random perturbation of magnitudes
+        self.perturb_locations = True # Activate/De-activate the random perturbation of epicentral locations
+        self.perturb_counts = True  # Activate/De-activate the (Poisson) random perturbation of earthquake counts
         self.b_value_for_correction_term = 1.0  # b-value used to correct the bias of perturbed magnitudes
         self.save_realizations = False
         self.nb_parallel_tasks = None
@@ -143,6 +145,20 @@ class ParameterSet():
                         print(f'{filename}:: Activate the random perturbation of magnitudes in the bootstrapping process')
                     elif self.nb_bootstrap_samples > 0:
                         print(f'{filename}:: De-activate the random perturbation of magnitudes in the bootstrapping process')
+
+                elif items[0] == 'perturb_locations:':
+                    self.perturb_locations = (items[1].strip().lower() == 'true')
+                    if self.perturb_locations :
+                        print(f'{filename}:: Activate the random perturbation of epicentres in the bootstrapping process')
+                    elif self.nb_bootstrap_samples > 0:
+                        print(f'{filename}:: De-activate the random perturbation of epicenters in the bootstrapping process')
+
+                elif items[0] == 'perturb_counts:':
+                    self.perturb_counts = (items[1].strip().lower() == 'true')
+                    if self.perturb_counts :
+                        print(f'{filename}:: Activate the (Poisson) random perturbation of counts in the bootstrapping process')
+                    elif self.nb_bootstrap_samples > 0:
+                        print(f'{filename}:: De-activate the (Poisson) random perturbation of counts in the bootstrapping process')
 
                 elif items[0] == 'b_value_to_remove_bias_on_perturbed_magnitudes:':
                     self.b_value_for_correction_term = float(items[1])

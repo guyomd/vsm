@@ -225,37 +225,69 @@ class VoronoiSmoothingAlgorithm:
         mags_samples = []
         dates_samples = []
         weights_samples = []
-        nev0 = len(mp_epic_m.geoms)
+        nev0 = len(mp_epic_m.geoms)  # Number of events in catalogue
 
-        # Randomly perturb locations for all events (NUM samples):
+        # If activated, randomly perturbs locations for all events (NUM samples):
         x_samples = np.zeros((nev0, num))
         y_samples = np.zeros((nev0, num))
-        for i in tqdm(range(nev0), desc='Locations ', leave=True):
-            x_km, y_km = mp_epic_m.geoms[i].coords.xy
-            x_samples[i, :], y_samples[i, :] = random_locations_from_ellipsoid(
-                x_km,
-                y_km,
-                uncert['loc_smaj'][i],
-                uncert['loc_smin'][i],
-                uncert['loc_az'][i],
-                n=num,
-                rng=rng)
+        if self.prms.perturb_locations:
+            for i in tqdm(range(nev0), desc='Locations ', leave=True):
+                x_km, y_km = mp_epic_m.geoms[i].coords.xy
+                x_samples[i, :], y_samples[i, :] = random_locations_from_ellipsoid(
+                    x_km,
+                    y_km,
+                    uncert['loc_smaj'][i],
+                    uncert['loc_smin'][i],
+                    uncert['loc_az'][i],
+                    n=num,
+                    rng=rng)
+        else:
+            # No random perturbations:
+            print(f'Use original locations')
+            for i in range(nev0):
+                x_km, y_km = mp_epic_m.geoms[i].coords.xy
+                x_samples[i, :] = np.tile(x_km, (1, num))
+                y_samples[i, :] = np.tile(y_km, (1, num))
 
-        # Draw a random number of events taken as a Poisson variable with mean NEV0:
-        desc_str = 'Counts '
+        # If requested, applies bootstrapping of catalogue events and/or perturbation of magnitudes:
+        # -- Manage progress-bar information message:
+        perturb_list = []
+        reuse_list = []
+        if self.prms.perturb_counts:
+            perturb_list.append('Counts')
+        else:
+            reuse_list.append('Counts')
         if self.prms.perturb_magnitudes:
-            desc_str += '& magnitudes'
+            perturb_list.append('Magnitudes')
+        else:
+            reuse_list.append('Magnitudes')
+        desc_str = ''
+        if len(perturb_list) > 0 :
+            desc_str += 'Perturb ' + ' & '.join(perturb_list)
+        if len(reuse_list) > 0 :
+            if desc_str != '':
+                desc_str += ', Use original ' + ' & '.join(reuse_list)
+            else:
+                desc_str += 'Use original ' + ' & '.join(reuse_list)
+
+        # -- Apply perturbations:
         for j in tqdm(range(num), desc=desc_str, leave=True):
-            nev = rng.poisson(lam=nev0)  # Random Poisson variate for total events count
-            indices = rng.choice(nev0, size=nev)
+            if self.prms.perturb_counts:
+                # Bootstrap a random number of events, modelled as a Poisson variable with mean NEV0:
+                nev = rng.poisson(lam=nev0)  # Random Poisson variate for total events count
+                indices = rng.choice(nev0, size=nev)
+            else:
+                # No bootstrapping: preserve original catalogue
+                nev = nev0
+                indices = np.arange(nev)
 
             pts = []
             for i in indices:
                 pts.append(Point((x_samples[i, j], y_samples[i, j])))
             bs_mp_epic_m = MultiPoint(pts)
 
-            # If required, do perturb magnitudes:
             if self.prms.perturb_magnitudes:
+                # If required, do perturb magnitudes:
                 bs_mags = self.perturb_magnitudes(
                     mags,
                     uncert,
@@ -263,6 +295,7 @@ class VoronoiSmoothingAlgorithm:
                     correct_bias=True,
                     b_value=self.prms.b_value_for_correction_term)
             else:
+                # Do not perturb magnitudes:
                 bs_mags = mags
             bs_mags = bs_mags[indices]
 
@@ -414,7 +447,7 @@ class VoronoiSmoothingAlgorithm:
 
             # Randomize catalogue (loc, mags & counts):
             print(f'>> Preparing {self.prms.nb_bootstrap_samples} random catalogue '
-                 + 'perturbations (loc, mag & counts), please be patient!...')
+                 + 'perturbations (loc, mag and/or counts), please be patient!...')
             sampling_start = time.time()
             rng = np.random.default_rng()
             mp_epic_m_samples, mags_samples, dates_samples, weights_samples = \
