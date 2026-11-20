@@ -201,10 +201,12 @@ class VSMRateConstructor():
         if cumulative:
             outputs = (np.flip(np.flip(total_rate_model).cumsum()), 
                        np.flip(np.flip(total_rate_model_lower).cumsum()), 
-                       np.flip(np.flip(total_rate_model_upper).cumsum())
+                       np.flip(np.flip(total_rate_model_upper).cumsum()),
+                       self.a[idxs], self.da[idxs], self.b[idxs], self.db[idxs]
             )
         else:
-            outputs = (total_rate_model, total_rate_model_lower, total_rate_model_upper)
+            outputs = (total_rate_model, total_rate_model_lower, total_rate_model_upper,
+                       self.a[idxs], self.da[idxs], self.b[idxs], self.db[idxs])
         return outputs
 
 
@@ -235,6 +237,10 @@ if __name__ == "__main__":
                         help="Remove FMD modelled rates (based on a, b-values) from plot",
                         action='store_true')
 
+    parser.add_argument('--show-ab',
+                        help="Display a- and b-values used to reconstruct FMD on the graph",
+                        action='store_true')
+
     args = parser.parse_args()
 
 
@@ -256,9 +262,10 @@ if __name__ == "__main__":
                                                                            bootstrap=args.use_bootstrap_results)
     if args.no_model is False:
         # Do add FMD model:
-        fmd_model, fmd_model_low, fmd_model_upp = cons.from_fmd_parameters(cumulative=True,
-                                                                           indices=cell_indices,
-                                                                           bootstrap=args.use_bootstrap_results)
+        fmd_model, fmd_model_low, fmd_model_upp, a, da, b, db = \
+            cons.from_fmd_parameters(cumulative=True,
+                                     indices=cell_indices,
+                                     bootstrap=args.use_bootstrap_results)
         ymin = 10 ** np.floor(np.log10(min([fmd_model.min(), interp_rate.min()])))
         ymax = 10 ** np.ceil(np.log10(max([fmd_model.max(), interp_rate.max()])))
     else: 
@@ -273,6 +280,8 @@ if __name__ == "__main__":
     ymax = 10 ** np.ceil(np.log10(max([fmd_model.max(), interp_rate.max()])))
     mags_shaded_area = mags.tolist() + mags[::-1].tolist()
     total_area = cons.cell_areas_km2[args.index].sum()
+    xmin = cons.bins[:, 1].min() - 0.5
+    xmax = cons.bins[:, 2].max()
 
     ### Make plot:
     if args.index is None:
@@ -280,24 +289,32 @@ if __name__ == "__main__":
     else:
         figure_title = f"Subdomain {args.index}  ({total_area:.0f} km@+2@+)"
     fig = pygmt.Figure()
-    fig.basemap(region=[cons.bins[:, 1].min() - 0.5, cons.bins[:, 2].max(), ymin, ymax],
+    fig.basemap(region=[xmin, xmax, ymin, ymax],
                 projection="X10c/10cl",
                 frame=[f'WSne+t{figure_title}', 'xafg+lMagnitude', 'yafg3+lCumulative rate  [yr@+-1@+]'])
 
+    # Keep only bins with more than 0 catalogue counts:
+    inz = cat_rate > 0
+    cat_rate = cat_rate[inz]
+    cat_rate_low = cat_rate_low[inz]
+    cat_rate_upp = cat_rate_upp[inz]
+    mags_cat = mags[inz]
+    mags_cat_shaded_area = mags_cat.tolist() + mags_cat[::-1].tolist()
     cat_rate_shaded = cat_rate_low.tolist() + cat_rate_upp[::-1].tolist()
-    fig.plot(x = mags_shaded_area,
+
+    fig.plot(x = mags_cat_shaded_area,
             y = cat_rate_shaded,
             pen='0.5p,black,dotted',
             fill='darkgray',
             transparency=50,
             close=True)
-    fig.plot(x = mags,
+    fig.plot(x = mags_cat,
             y = cat_rate,
             style='c0.3c',
             fill='black',
             label='Total catalogue rates'
             )
-    fig.plot(x = mags,
+    fig.plot(x = mags_cat,
             y = cat_rate,
             pen='1p,black,solid',
             )
@@ -338,6 +355,20 @@ if __name__ == "__main__":
                 y = fmd_model,
                 pen='1p,orange,dashed',
                 )
+
+    if args.show_ab:
+        nv = len(args.index)
+        dy = ymax - ymin
+        yvals = np.logspace(np.log10(ymin), 0.25 * np.log10(ymax), nv + 2)
+        for j in range(nv):
+            fig.text(x=0.02,
+                     y= 0.05 + j * 0.04,
+                     region=[0, 1, 0, 1],
+                     projection="X10c/10c",
+                     frame=None,
+                     justify="BL",
+                     text = f"[{args.index[j]}] a = {a[j]:.2f} +/- {da[j]:.2f}, b = {b[j]:.2f} +/- {db[j]:.2f}",
+                     )
     fig.legend()
     fig.savefig(figure_path)
     print(f'>> Saved figure in "{figure_path}"')
