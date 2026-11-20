@@ -63,7 +63,11 @@ class VSMRateConstructor():
         """
         Load cell-wise related information
         """
-        self.cells = load_polygons(self.resultsdir / 'mc_cells.txt')[0] # Only keep cell polygons
+        try:
+            self.cells = load_polygons(self.resultsdir / 'mc_cells.txt')[0] # Only keep cell polygons
+        except FileNotFoundError:
+            self.cells = load_polygons(self.resultsdir / 'mc_cells_bootstrap.txt')[0]  # Only keep cell polygons
+
         # Load bounding box of the whole study area:
         if self.params.bounds_file is None:
             self.bounding_box = self.cells.envelope
@@ -215,7 +219,8 @@ class VSMRateConstructor():
 if __name__ == "__main__":
 
     ### Read input arguments:
-    parser = ArgumentParser(description="Plot comparison between rates from differents sources: catalogue, interpolation from Voronoi diagrams, and FMD model.")
+    parser = ArgumentParser(description="Plot comparison between rates from differents sources: " + \
+                                        "catalogue, interpolation from Voronoi diagrams, and FMD model.")
     parser.add_argument("configfile", 
                         help="Configuration file")
 
@@ -242,30 +247,31 @@ if __name__ == "__main__":
                         action='store_true')
 
     args = parser.parse_args()
+    assert np.all(args.index) > 0
 
 
     ### Load configuration:
     CONFIGFILE = Path(args.configfile)
-    cons = VSMRateConstructor(CONFIGFILE)
+    constr = VSMRateConstructor(CONFIGFILE)
     if args.output_file is None:
-        figure_path = cons.vsmdir / 'vsm_rates.png'
+        figure_path = constr.vsmdir / 'vsm_rates.png'
     else:
         figure_path = Path(args.output_file)
 
     # Convert 1-based input indices to 0-based array indices:
     cell_indices = np.array(args.index) - 1
 
-    cat_rate, cat_rate_low, cat_rate_upp = cons.from_catalogue(cumulative=True,
-                                                               indices=cell_indices)
-    interp_rate, interp_rate_low, interp_rate_upp = cons.from_density_maps(cumulative=True,
-                                                                           indices=cell_indices,
-                                                                           bootstrap=args.use_bootstrap_results)
+    cat_rate, cat_rate_low, cat_rate_upp = constr.from_catalogue(cumulative=True,
+                                                                 indices=cell_indices)
+    interp_rate, interp_rate_low, interp_rate_upp = constr.from_density_maps(cumulative=True,
+                                                                             indices=cell_indices,
+                                                                             bootstrap=args.use_bootstrap_results)
     if args.no_model is False:
         # Do add FMD model:
         fmd_model, fmd_model_low, fmd_model_upp, a, da, b, db = \
-            cons.from_fmd_parameters(cumulative=True,
-                                     indices=cell_indices,
-                                     bootstrap=args.use_bootstrap_results)
+            constr.from_fmd_parameters(cumulative=True,
+                                       indices=cell_indices,
+                                       bootstrap=args.use_bootstrap_results)
         ymin = 10 ** np.floor(np.log10(min([fmd_model.min(), interp_rate.min()])))
         ymax = 10 ** np.ceil(np.log10(max([fmd_model.max(), interp_rate.max()])))
     else: 
@@ -274,14 +280,14 @@ if __name__ == "__main__":
         ymax = 10 ** np.ceil(np.log10(interp_rate.max()))
         
     ### Define plot variables:
-    mags = cons.bins[:, 1] # For cumulative FMD
+    mags = constr.bins[:, 1] # For cumulative FMD
     #mags = cons.bins[:, 1] + 0.5 * (cons.bins[:, 2] - cons.bins[:, 1]) # For non-cumulative FMD
     ymin = 10 ** np.floor(np.log10(min([fmd_model.min(), interp_rate.min()])))
     ymax = 10 ** np.ceil(np.log10(max([fmd_model.max(), interp_rate.max()])))
     mags_shaded_area = mags.tolist() + mags[::-1].tolist()
-    total_area = cons.cell_areas_km2[args.index].sum()
-    xmin = cons.bins[:, 1].min() - 0.5
-    xmax = cons.bins[:, 2].max()
+    total_area = constr.cell_areas_km2[cell_indices].sum()
+    xmin = constr.bins[:, 1].min() - 0.5
+    xmax = constr.bins[:, 2].max()
 
     ### Make plot:
     if args.index is None:
@@ -291,7 +297,7 @@ if __name__ == "__main__":
     fig = pygmt.Figure()
     fig.basemap(region=[xmin, xmax, ymin, ymax],
                 projection="X10c/10cl",
-                frame=[f'WSne+t{figure_title}', 'xafg+lMagnitude', 'yafg3+lCumulative rate  [yr@+-1@+]'])
+                frame=[f'WSne+t{figure_title}', 'xafg+lMagnitude', 'ya1fg3+lCumulative rate  [yr@+-1@+]'])
 
     # Keep only bins with more than 0 catalogue counts:
     inz = cat_rate > 0
@@ -357,7 +363,7 @@ if __name__ == "__main__":
                 )
 
     if args.show_ab:
-        nv = len(args.index)
+        nv = len(cell_indices)
         dy = ymax - ymin
         yvals = np.logspace(np.log10(ymin), 0.25 * np.log10(ymax), nv + 2)
         for j in range(nv):
