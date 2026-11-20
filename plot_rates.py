@@ -247,7 +247,7 @@ if __name__ == "__main__":
                         action='store_true')
 
     args = parser.parse_args()
-    assert np.all(args.index) > 0
+    assert (args.index is None) or (np.all(args.index) > 0)
 
 
     ### Load configuration:
@@ -258,8 +258,17 @@ if __name__ == "__main__":
     else:
         figure_path = Path(args.output_file)
 
-    # Convert 1-based input indices to 0-based array indices:
-    cell_indices = np.array(args.index) - 1
+    if args.index is None:
+        cell_indices = None
+        total_area = constr.cell_areas_km2.sum()
+        figure_title = f"Whole area ({total_area:.0f} km@+2@+)"
+        if args.show_ab:
+            raise ValueError("Option --show-ab requires --index")
+    else:
+        # Convert 1-based input indices to 0-based array indices:
+        cell_indices = np.array(args.index) - 1
+        total_area = constr.cell_areas_km2[cell_indices].sum()
+        figure_title = f"Subdomain {args.index}  ({total_area:.0f} km@+2@+)"
 
     cat_rate, cat_rate_low, cat_rate_upp = constr.from_catalogue(cumulative=True,
                                                                  indices=cell_indices)
@@ -285,15 +294,10 @@ if __name__ == "__main__":
     ymin = 10 ** np.floor(np.log10(min([fmd_model.min(), interp_rate.min()])))
     ymax = 10 ** np.ceil(np.log10(max([fmd_model.max(), interp_rate.max()])))
     mags_shaded_area = mags.tolist() + mags[::-1].tolist()
-    total_area = constr.cell_areas_km2[cell_indices].sum()
     xmin = constr.bins[:, 1].min() - 0.5
     xmax = constr.bins[:, 2].max()
 
     ### Make plot:
-    if args.index is None:
-        figure_title = f"Whole area ({total_area:.0f} km@+2@+)"
-    else:
-        figure_title = f"Subdomain {args.index}  ({total_area:.0f} km@+2@+)"
     fig = pygmt.Figure()
     fig.basemap(region=[xmin, xmax, ymin, ymax],
                 projection="X10c/10cl",
