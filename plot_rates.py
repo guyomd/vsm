@@ -55,7 +55,7 @@ class VSMRateConstructor():
             mmin=None,
             mmax=None,
             coord_precision=1E-6,
-            verbose=True)
+            verbose=False)
         # Load cell information:
         self._init_cells()
 
@@ -86,14 +86,6 @@ class VSMRateConstructor():
             for j in range(self.nbins):
                 m1 = self.bins[j, 1]
                 m2 = self.bins[j, 2]
-                """
-                tmax = self.bins[j, 4]
-                comp_dur = self.bin_durations[i, j]
-                #if points.geoms[k].within(c) and (self.mags[k] >= m1) and (self.mags[k] < m2) and (self.dates[k] >= (self.tmax - comp_dur)):
-                self.cell_evts_cnts[i, j] = np.sum(
-                    np.array( [1 for k in ievts if (self.mags[k] >= m1) and (self.mags[k] < m2) and (self.dates[k] >= (self.tmax - comp_dur))] )
-                )
-                """
                 self.cell_evts_cnts[i, j] = np.sum(
                     np.array([1 for k in ievts if (self.mags[k] >= m1) and (self.mags[k] < m2)])
                 )
@@ -189,7 +181,11 @@ class VSMRateConstructor():
             _, self.db = load_polygons(self.resultsdir / 'db_cells.txt')
         if indices is None:
             indices = range(self.ncells)
-        idxs = indices
+        idxs = np.array(indices)
+        is_nan_or_inf = np.logical_or(np.isnan(self.a[idxs]), np.isinf(self.a[idxs]))
+        if np.any(is_nan_or_inf):
+            idxs = idxs[np.logical_not(is_nan_or_inf)]
+            print(f'Warning!! Removed {is_nan_or_inf.sum()} polygons with NaN/Inf a-values !')
         total_rate_model = np.zeros((self.nbins,))  
         total_rate_model_lower = np.zeros((self.nbins,))
         total_rate_model_upper = np.zeros((self.nbins,))
@@ -248,7 +244,6 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
     assert (args.index is None) or (np.all(args.index) > 0)
-
 
     ### Load configuration:
     CONFIGFILE = Path(args.configfile)
