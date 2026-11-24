@@ -34,6 +34,7 @@ class VSMRateConstructor():
         self.params = ParameterSet()
         self.params.load_settings(configfile)
         self.resultsdir = Path(self.params.output_dir)
+        self.figdir = Path(self.params.figures_dir)
         # Load catalogue:
         self.epic, self.dates, self.mags, self.weights, uncertainties = load_points(
         self.vsmdir / self.params.epicenters_file)
@@ -253,7 +254,7 @@ if __name__ == "__main__":
     CONFIGFILE = Path(args.configfile)
     constr = VSMRateConstructor(CONFIGFILE)
     if args.output_file is None:
-        figure_path = constr.vsmdir / 'vsm_rates.png'
+        figure_path = constr.figdir / 'vsm_rates.png'
     else:
         figure_path = Path(args.output_file)
 
