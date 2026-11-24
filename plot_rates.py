@@ -386,7 +386,7 @@ if __name__ == "__main__":
         obsrate_path = constr.vsmdir / "observed_rates.csv"
         with open(obsrate_path, 'w') as f:
             np.savetxt(obsrate_path,
-                       np.stack([mags_cat, cat_rate, cat_rate_low, cat_rate_upp], axis=-1),
+                       np.stack([mags_cat, cat_rate, cat_rate_low, cat_rate_upp], axis=1),
                        header="Mag_bin_left_edge; Obs_rate; Obs_rate_lower; Obs_rate_upper",
                        delimiter=';')
         print(f'>> Saved observed rates in "{obsrate_path}"')
@@ -394,7 +394,7 @@ if __name__ == "__main__":
         intrate_path = constr.vsmdir / "interpolated_rates.csv"
         with open(intrate_path, 'w') as f:
             np.savetxt(intrate_path,
-                       np.stack([mags_cat, interp_rate, interp_rate_low, interp_rate_upp], axis=-1),
+                       np.stack([mags_cat, interp_rate, interp_rate_low, interp_rate_upp], axis=1),
                        header="Mag_bin_left_edge; Interp_rate; Interp_rate_lower; Interp_rate_upper",
                        delimiter=';')
         print(f'>> Saved interpolated rates in "{intrate_path}"')
@@ -402,7 +402,7 @@ if __name__ == "__main__":
         modrate_path = constr.vsmdir / "modelled_rates.csv"
         with open(modrate_path, 'w') as f:
             np.savetxt(modrate_path,
-                       np.stack([mags_cat, fmd_model, fmd_model_low, fmd_model_upp], axis=-1),
+                       np.stack([mags_cat, fmd_model, fmd_model_low, fmd_model_upp], axis=1),
                        header="Mag_bin_left_edge; Model_rate; Model_rate_lower; Model_rate_upper",
                        delimiter=';')
         print(f'>> Saved modelled rates in "{modrate_path}"')
