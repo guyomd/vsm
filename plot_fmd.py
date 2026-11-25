@@ -149,9 +149,6 @@ if __name__ == "__main__":
         # Reconstruct annual seismicity rates for the current cell (normalized to scaling area):
         cell_intensities = np.reshape(estim.densities[indx, 2:], (estim.nbins, ))
         cell_durations = np.reshape(estim.bin_durations[indx, :], (estim.nbins,))
-        print(f'Bin index: {indx + 1} --> intensities: {cell_intensities}')
-        print(f'Bin index: {indx + 1} --> durations: {cell_durations}')
-        print(f'Bin index: {indx + 1} --> rates: {cell_intensities / cell_durations}')
 
         # Remove unused bins (with durations <= 0):
         ib = (estim.bin_durations[indx, :] > 0)
