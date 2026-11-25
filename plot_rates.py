@@ -357,13 +357,13 @@ if __name__ == "__main__":
                 transparency=50)
         fig.plot(x = mags,
                 y = fmd_model,
-                style='s0.3c',
+                style='s0.15c',
                 fill='orange',
                 label='Total rate predicted by FMD models'
                 )
         fig.plot(x = mags,
                 y = fmd_model,
-                pen='1p,orange,dashed',
+                pen='0.75p,orange,dashed',
                 )
 
     if args.show_ab:
