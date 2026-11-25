@@ -34,6 +34,10 @@ if __name__ == "__main__":
                         help="Show grid", 
                         action="store_true")
 
+    parser.add_argument("-i", "--show-incremental-fmd",
+                        help="Show incremental FMD (i.e., otherwise, shows only cumulative)",
+                        action="store_true")
+
     parser.add_argument('-o', '--output-directory',
                         help="Output directory for figures",
                         default=None)
@@ -43,10 +47,8 @@ if __name__ == "__main__":
                         action='store_true')
 
     parser.add_argument("-u", "--use-bootstrap-results",
-                        help="Read a- and b-values from the mixture distribution or from bootstrapped results",
-                        nargs=1,
-                        default=None,
-                        choices=['mixture', 'bootstrap'])
+                        help="Read a- and b-values from bootstrapped results",
+                        action='store_true')
 
     args = parser.parse_args()
     
@@ -90,14 +92,14 @@ if __name__ == "__main__":
 
     # Load (a, b) parameters values:
     # --> NB: values obtained for counts/densities already scaled at individual cell areas!
-    if args.use_bootstrap_results is None:
+    if args.use_bootstrap_results is False:
         try:
             grt_prms = np.loadtxt(os.path.join(prms.output_dir, 'ab_values.txt'), delimiter=';')
         except FileNotFoundError:
             raise FileNotFoundError("No ab_values.txt file found in directory " + prms.output_dir + "." +
-                                    "\n--> Did you forget to specity command-line option '-u bootstrap' ?")
+                                    "\n--> Hint: Did you forget to specity command-line option '-u' for bootstrapped results ?")
     else:
-        grt_prms = np.loadtxt(os.path.join(prms.output_dir, f'ab_values_{args.use_bootstrap_results[0]}.txt'),
+        grt_prms = np.loadtxt(os.path.join(prms.output_dir, f'ab_values_bootstrap.txt'),
                               delimiter=';')
 
     if estim.cellinfo is None:
@@ -136,6 +138,7 @@ if __name__ == "__main__":
                 a = None
                 b = None
                 da = None
+                db = None
                 print(f'Warning: Invalid a-value detected. Do not plot FMD model.')
 
         if prms.fmd_info_file:
@@ -146,6 +149,9 @@ if __name__ == "__main__":
         # Reconstruct annual seismicity rates for the current cell (normalized to scaling area):
         cell_intensities = np.reshape(estim.densities[indx, 2:], (estim.nbins, ))
         cell_durations = np.reshape(estim.bin_durations[indx, :], (estim.nbins,))
+        print(f'Bin index: {indx + 1} --> intensities: {cell_intensities}')
+        print(f'Bin index: {indx + 1} --> durations: {cell_durations}')
+        print(f'Bin index: {indx + 1} --> rates: {cell_intensities / cell_durations}')
 
         # Remove unused bins (with durations <= 0):
         ib = (estim.bin_durations[indx, :] > 0)
@@ -166,7 +172,8 @@ if __name__ == "__main__":
                       show_inset=True,
                       mmax=mmax,
                       savefig=os.path.join(args.output_directory, f"fmd_pixel_{indx + 1}.png"),
-                      showgrid=args.showgrid)
+                      showgrid=args.showgrid,
+                      show_incr=args.show_incremental_fmd)
         
             
 

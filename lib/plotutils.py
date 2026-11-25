@@ -163,7 +163,8 @@ def map_polygons(polygons_file: str,
     
 
 def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_or_polygon: Point,
-             a=None, b=None, da=None, db=None, modelmc=None, show_inset=False, mmax=None, savefig=True, showgrid=True):
+                  a=None, b=None, da=None, db=None, modelmc=None, show_inset=False, mmax=None, savefig=True, showgrid=True,
+                  show_incr=True):
     """
     Plot the magnitude-frequency distribution for a single pixel of the zoneless model.
 
@@ -183,6 +184,7 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
         at which value to truncate. 
     :param savefig: optional, boolean or str, Specify whether to save plot as figure (if True or str). If str 
         then use it as output figure name (Default: "mfd.png")
+    :param show_incr: optional, bool, Indicate to show, or not, the incremental FMD in addition to the cummulative FMD.
     
     :returns None
     """
@@ -226,11 +228,11 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
 
     if showgrid:
         plot_frame = ['xag+lMagnitude', 
-                      'ya1f3g3+lAnnual rate of exceedance',
+                      'ya1f3g3+lAnnual rate of occurrence',
                       f'WSne']
     else:
         plot_frame = ['xa+lMagnitude', 
-                      'ya1f3+lAnnual rate of exceedance',
+                      'ya1f3+lAnnual rate of occurrence',
                       f'WSne']
 
     filename = "mfd.png"
@@ -242,7 +244,8 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
     fig.basemap(projection="X10c/10cl",   # Linear-Log projection
                 region=bounds, 
                 frame=plot_frame)
-    fig.plot(x=minmags, y=incremental, style=f'c6p', pen='red', label='incremental')  # Incremental FMD
+    if show_incr:
+        fig.plot(x=minmags, y=incremental, style=f'c6p', pen='red', label='incremental')  # Incremental FMD
     fig.plot(x=minmags, y=cumulative, style=f'c8p', fill='red', label='cumulative')  # Cumulative FMD
     if draw_model:
         if da:
@@ -277,6 +280,14 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
                          close=True,
                          pen="0.2p,black,solid",
                          fill="red")
+            elif isinstance(centroid_or_polygon, MultiPolygon):
+                for pol in centroid_or_polygon.geoms:
+                    xx, yy = pol.exterior.coords.xy
+                    fig.plot(x=xx,
+                             y=yy,
+                             close=True,
+                             pen="0.2p,black,solid",
+                             fill="red")
 
     if savefig:
         fig.savefig(filename)
