@@ -161,6 +161,7 @@ if __name__ == "__main__":
                       a=a,
                       b=b,
                       da=da,
+                      db=db,
                       modelmc=mc,
                       show_inset=True,
                       mmax=mmax,

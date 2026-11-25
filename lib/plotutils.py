@@ -163,7 +163,7 @@ def map_polygons(polygons_file: str,
     
 
 def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_or_polygon: Point,
-             a=None, b=None, da=None, modelmc=None, show_inset=False, mmax=None, savefig=True, showgrid=True):
+             a=None, b=None, da=None, db=None, modelmc=None, show_inset=False, mmax=None, savefig=True, showgrid=True):
     """
     Plot the magnitude-frequency distribution for a single pixel of the zoneless model.
 
@@ -175,6 +175,7 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
     :param a, b: float, optional, provide Gutenberg-Richter parameters to superimpose a model on observations.
         Specify a and b values, implies to set "normalized_rates" as True.
     :param da: float, uncertainty on parameter a
+    :param db: float, uncertainty on parameter b
     :param modelmc: float, completeness threshold used to estimate (a,b) values. If not None, FMD model
         will be truncated from MODELMC to max(MAXMAGS)
     :param show_inset: bool, specify whether to plot current polygon location in inset, or not.
@@ -201,16 +202,16 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
     imax = np.where(igt0)[0][np.argmin(cumulative[igt0])]
 
     if draw_model:
-        if da:
-            print(f'a = {a} +/- {da}  b = {b}')
+        if (da is not None) and (db is not None):
+            print(f'a = {a} +/- {da}  b = {b} +/- {db}')
         else:
             print(f'a = {a}   b = {b}')
         dm = maxmags[0] - minmags[0]
         # Compute theoretical FMD at central values :
         model = cumulative_fmd(minmags + dm / 2, a, b, dm=dm, mmax=mmax)
-        if da:
-            model_lower = cumulative_fmd(minmags + dm / 2, a - da, b, dm=dm, mmax=mmax)
-            model_upper = cumulative_fmd(minmags + dm / 2, a + da, b, dm=dm, mmax=mmax)
+        if (da is not None) and (db is not None):
+            model_lower = cumulative_fmd(minmags + dm / 2, a - da, b + db, dm=dm, mmax=mmax)
+            model_upper = cumulative_fmd(minmags + dm / 2, a + da, b - db, dm=dm, mmax=mmax)
 
     bounds = [np.floor(minmags.min()) - 1,
               np.ceil(maxmags.max()) + 1,
