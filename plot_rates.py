@@ -209,6 +209,7 @@ if __name__ == "__main__":
         fig.savefig(figures_path[k])
         print(f'>> Saved figure in "{figures_path[k]}"')
 
+        ### Eventually, output rates in CSV format:
         if args.write_rates:
             if len(figures_label[k]) > 0:
                 # string pattern is different from "":
