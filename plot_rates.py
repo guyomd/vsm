@@ -9,6 +9,9 @@ from argparse import ArgumentParser
 
 from vsm.lib.constructors import VSMRateConstructor
 
+# TODO: Reorganize code to isolate plot function, output file production, etc...
+# TODO: Add inset based on fmd_histogram implementation
+# TODO: Update colorscheme to match plot_fmd.py scheme
 
 
 
