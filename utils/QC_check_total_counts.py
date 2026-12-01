@@ -56,15 +56,15 @@ densities_upper = densities + std_densities
 densities_lower = densities - std_densities
 lons = densities[:, 0]
 lats = densities[:, 1]
-cellinfo, bin_durations = load_fmd_file(VSMDIR / params.bins_file,
-                                        lons,
-                                        lats,
-                                        str(VSMDIR / params.fmd_info_file),
-                                        ibins=[int(v - 1) for v in bins[:, 0]],
-                                        mmin=None,
-                                        mmax=None,
-                                        coord_precision=1E-6,
-                                        verbose=True)
+cellinfo = load_fmd_file(VSMDIR / params.bins_file,
+                         lons,
+                         lats,
+                         str(VSMDIR / params.fmd_info_file),
+                         ibins=[int(v - 1) for v in bins[:, 0]],
+                         mmin=None,
+                         mmax=None,
+                         coord_precision=1E-6,
+                         verbose=True)
 
 # Sum of cell-wise modelled rates:
 total_rate_model = np.zeros((nbins,))  

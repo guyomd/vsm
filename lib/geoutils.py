@@ -217,20 +217,22 @@ def get_multi_index_in_polygon(polygon, multigeom_or_tree, geoms=None):
     return indices
 
 
-def eqcounts_per_cell(cells_m, vor_diagram_m, weights: np.ndarray, scaling2unit=1.0, verbose=False):
+def eqcounts_per_cell(cells_m, vor_diagram_m, durations: np.ndarray, weights: np.ndarray, scaling2unit=1.0, verbose=False):
     """
-    Computes (floating) earthquake count and density per cell by summing 
-    the quantities proportional to the intersecting areas of all Voronoi 
-    polygons with each cell
+    Computes earthquake spatio-temporal density (in 1/(time.km^2) units)
+    per cell by summing the quantities proportional to the intersecting
+    areas of all Voronoi polygons with each cell
 
-    :param cells_m: shapely.MultiPolygon instance, with coordinates 
+    :param cells_m: shapely.MultiPolygon instance, with coordinates
         expressed in a equal-area CRS
     :param vor_diagram_m: shapely.GeometryCollection instance, list of
         Voronoi polygons, expressed in a equal-area CRS
+    :param durations: numpy.ndarray, durations of completeness period, for each event
     :param weights: np.ndarray, earthquake weights for each Voronoi polygon (<=1.0)
     :param scaling2unit: float, scaling coefficient to convert internal units to km
     :param verbose: bool, set verbosity mode (default: False).
     """
+    rates = []
     counts = []
     densities = []
     if len(vor_diagram_m.geoms) == 0:
@@ -241,6 +243,7 @@ def eqcounts_per_cell(cells_m, vor_diagram_m, weights: np.ndarray, scaling2unit=
     vor_geoms_m = list(vor_diagram_m.geoms)
     tree = STRtree(vor_geoms_m)
     for cell in cells_m.geoms:
+        rate = 0
         count = 0
         indices = get_multi_index_in_polygon(cell, tree, vor_geoms_m)
         for ip in indices:
@@ -248,40 +251,40 @@ def eqcounts_per_cell(cells_m, vor_diagram_m, weights: np.ndarray, scaling2unit=
             vor_polygon = vor_diagram_m.geoms[ip]
             if not vor_polygon.is_valid:
                 if verbose:
-                    print('INFO: Make polygon valid in method "eqcounts_per_cell()"')
+                    print('INFO: Make polygon valid in method "eqrates_per_cell()"')
                     print(f'\tBEFORE: {vor_polygon}')
                 vor_polygon = make_valid(vor_polygon)
-                if verbose: 
+                if verbose:
                     print(f'\tAFTER: {vor_polygon}')
             inter = cell.intersection(vor_polygon, grid_size=0.000001)
-            # Increment event count for current cell:
+            # Increment event rate for current cell:
+            rate += (weights[ip] / durations[ip]) * (inter.area / vor_polygon.area)  # Ratio of areas must be expressed in m^2
             count += weights[ip] * inter.area / vor_polygon.area  # Ratio of areas must be expressed in m^2
         counts.append(count)
-        densities.append(count / (cell.area * (scaling2unit ** 2)))
-    return np.array(counts), np.array(densities)  # Cell densities
+        rates.append(rate)
+        densities.append(rate / (cell.area * (scaling2unit ** 2)))
+    return np.array(counts), np.array(rates), np.array(densities)  # Cell rates, cell spatio-temporal densities
 
 
-def select_events(mp_epic: MultiPoint, mags: np.ndarray, dates: np.ndarray, weights: np.ndarray, polygon: Polygon, mtbin: np.ndarray):
+def select_events(mp_epic: MultiPoint, mags: np.ndarray, durations: np.ndarray, weights: np.ndarray, polygon: Polygon, mbin: np.ndarray):
     """
     Return a subset of input epicenters MP_EPIC that are located within a given 
     POLYGON, with magnitude included in a given magnitude bin and occurrence time
     included between starting and ending years for the specified magnitude bin.
     :param mp_epic: shapely.MultiPoint, earthquake epicenters
     :param mags: numpy.ndarray, earthquake magnitudes
-    :param dates: numpy.ndarray, earthquake occurrence times (formatted as floats)
+    :param durations: numpy.ndarray, Durations of completeness period, for each event
     :param weights: numpy.ndarray, individual event weights
     :param polygon: shapely.Polygon, geographical bounds for event selection
-    :param mtbin: numpy.ndarray, properties of a magnitude bin, formatted as
-        mtbin = [index, mmin, mmax, tstart, tend]
+    :param mbin: numpy.ndarray, properties of a magnitude bin, formatted as
+        mbin = [index, mmin, mmax]
     """
-    inpolygon = np.array([polygon.contains(point) for point in mp_epic.geoms])
+    inpolygon = np.array([polygon.covers(point) for point in mp_epic.geoms])
     isselected = np.logical_and.reduce((inpolygon, 
-                                        mags >= mtbin[1],
-                                        mags < mtbin[2],
-                                        dates >= mtbin[3],
-                                        dates <= mtbin[4]))
+                                        mags >= mbin[1],
+                                        mags < mbin[2]))
     subset = MultiPoint([point for point, inselection in zip(mp_epic.geoms, isselected) if inselection])
-    return subset, mags[isselected], dates[isselected], weights[isselected]
+    return subset, mags[isselected], durations[isselected], weights[isselected]
 
 
 def interpolate_polygon_coords(polygon: Polygon, n=1000):

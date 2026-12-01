@@ -75,17 +75,17 @@ if __name__ == "__main__":
 
            
     # Load seismicity rates and truncated G-R parameters:
-    inputfile = os.path.join(prms.output_dir, 'gridded_densities.txt')
-    print(f'>> INPUT: Load densities from file {inputfile}')
+    inputfile = os.path.join(prms.output_dir, 'gridded_rates.txt')
+    print(f'>> INPUT: Load rates from file {inputfile}')
     estim = TruncatedGRestimator()
     # --> Rescale counts/densities at individual cell areas:
-    pols, _ = load_polygons(os.path.join(prms.output_dir, 'counts_bin_1.txt'))
+    pols, _ = load_polygons(os.path.join(prms.output_dir, 'rates_bin_1.txt'))
     pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
     polareas = np.array([pol.area * (prms.epsg_scaling2km ** 2) for pol in pols_m.geoms])  # in km^2
     area_scaling = 1 / prms.density_scaling_factor
-    estim.load_densities(inputfile,
-                         scaling_factor=area_scaling,
-                         rescale_to_polygons_areas=polareas)
+    estim.load_rates(inputfile,
+                     scaling_factor=area_scaling,
+                     rescale_to_polygons_areas=polareas)
     estim.load_bins(prms.bins_file)
     minmags = estim.bins['mins']
     maxmags = estim.bins['maxs']
@@ -109,9 +109,6 @@ if __name__ == "__main__":
     if prms.fmd_info_file:
         # Load FMD information (Mmin, Mmax, and optionally bin durations):
         estim.load_fmd_info(filename=prms.fmd_info_file, verbose=prms.is_verbose)
-    if estim.bin_durations is None:
-        estim.bin_durations = np.tile(estim.bins['durations'].reshape((1, estim.nbins)),
-                                            (estim.ncells, 1))
 
     # Plot FMDs for all pixels:
     indices = [i - 1 for i in args.index]  # Transform 1-based indices into 0-based indices
@@ -147,18 +144,18 @@ if __name__ == "__main__":
             mmax = None
 
         # Reconstruct annual seismicity rates for the current cell (normalized to scaling area):
-        cell_intensities = np.reshape(estim.densities[indx, 2:], (estim.nbins, ))
-        cell_durations = np.reshape(estim.bin_durations[indx, :], (estim.nbins,))
+        cell_intensities = np.reshape(estim.rates[indx, 2:], (estim.nbins, ))
 
         # Remove unused bins (with durations <= 0):
-        ib = (estim.bin_durations[indx, :] > 0)
+        ib = np.logical_not(np.isnan(cell_intensities))
+        assert np.any(ib)
         if np.all(cell_intensities == 0):
             print(f'Error: Event counts equal to 0 in every magnitude bin. Skipping.')
             continue
 
         fmd_histogram(minmags[ib],
                       maxmags[ib],
-                      cell_intensities[ib] / cell_durations[ib],
+                      cell_intensities[ib],
                       envelope,
                       cellgeom,
                       a=a,

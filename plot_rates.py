@@ -80,12 +80,13 @@ class CommandLineParser():
             figure_path = Path(self.args.output_file)
 
         # Handle the case when multiple figures requested (i.e. multiple "-i" options):
-        n = len(self.args.index)
-        if (self.args.index is None) or (n == 1):
+        if (self.args.index is None):
+            n = 1
             self.figures_path = [figure_path]
             self.figures_label = ['']
         else:
             # If more than one figure is requested, update output file names with indices:
+            n = len(self.args.index)
             self.figures_path = list()
             self.figures_label = list()
             for k in range(n):
@@ -139,8 +140,7 @@ if __name__ == "__main__":
             total_area = constr.cell_areas_km2[cell_indices].sum()
             figure_title = f"Subdomain {graph_indices[k]}  ({total_area:.0f} km@+2@+)"
 
-        cat_rate, cat_rate_low, cat_rate_upp = constr.from_catalogue(cumulative=True,
-                                                                     indices=cell_indices)
+        cat_rate = constr.from_catalogue(cumulative=True, indices=cell_indices)
         interp_rate, interp_rate_low, interp_rate_upp = constr.from_density_maps(cumulative=True,
                                                                                  indices=cell_indices,
                                                                                  bootstrap=args.use_bootstrap_results)
@@ -175,18 +175,7 @@ if __name__ == "__main__":
         # Keep only bins with more than 0 catalogue counts:
         inz = cat_rate > 0
         cat_rate = cat_rate[inz]
-        cat_rate_low = cat_rate_low[inz]
-        cat_rate_upp = cat_rate_upp[inz]
         mags_cat = mags[inz]
-        mags_cat_shaded_area = mags_cat.tolist() + mags_cat[::-1].tolist()
-        cat_rate_shaded = cat_rate_low.tolist() + cat_rate_upp[::-1].tolist()
-
-        fig.plot(x=mags_cat_shaded_area,
-                 y=cat_rate_shaded,
-                 pen='0.5p,gray,solid',
-                 fill='gray',
-                 transparency=70,
-                 close=True)
         fig.plot(x=mags_cat,
                  y=cat_rate,
                  style='c0.25c',
@@ -201,13 +190,21 @@ if __name__ == "__main__":
         interp_rate_shaded = interp_rate_low.tolist() + interp_rate_upp[::-1].tolist()
         fig.plot(x=mags_shaded_area,
                  y=interp_rate_shaded,
-                 pen='0.5p,orangered,solid',
+                 pen=None,
                  fill='lightred',
                  transparency=80,
                  close=True)
         fig.plot(x=mags,
+                 y=interp_rate_low,
+                 pen='0.5p,orangered,solid'
+                 )
+        fig.plot(x=mags,
+                 y=interp_rate_upp,
+                 pen='0.5p,orangered,solid'
+                 )
+        fig.plot(x=mags,
                  y=interp_rate,
-                 style='s0.3c',
+                 style='s0.15c',
                  fill='orangered'
                  )
         fig.plot(x=mags,
@@ -218,19 +215,14 @@ if __name__ == "__main__":
 
         if args.no_model is False:
             fmd_model_shaded = fmd_model_low.tolist() + fmd_model_upp[::-1].tolist()
-            fig.plot(x=mags_shaded_area,
-                     y=fmd_model_shaded,
-                     pen='0.5p,black,dashed',
-                     fill=None, #'darkgray',
-                     close=True,
-                     transparency=50)
-            """
             fig.plot(x=mags,
-                     y=fmd_model,
-                     style='s0.15c',
-                     fill='black'
+                     y=fmd_model_low,
+                     pen='0.25p,black,dashed'
                      )
-            """
+            fig.plot(x=mags,
+                     y=fmd_model_upp,
+                     pen='0.25p,black,dashed'
+                     )
             fig.plot(x=mags,
                      y=fmd_model,
                      pen='0.75p,black,dashed',
@@ -251,7 +243,6 @@ if __name__ == "__main__":
                          text = f"{args.index[j]}: a = {a[j]:.2f} +/- {da[j]:.2f}, b = {b[j]:.2f} +/- {db[j]:.2f}",
                          )
         fig.legend()
-        print(figures_path[k])
         fig.savefig(figures_path[k])
         print(f'>> Saved figure in "{figures_path[k]}"')
 

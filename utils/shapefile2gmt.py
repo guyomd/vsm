@@ -1,9 +1,9 @@
 # Convert a Shapefile to GMT format
-# For Linux environment (i.e., where GDAL executables are located in /usr/bin)
+# Requires the GDAL ogr2ogr executable to be available on PATH.
 
 from argparse import ArgumentParser
-import gdaltools 
-#gdaltools.Wrapper.BASEPATH = "C:\programs\gmt6\bin"
+import shutil
+import gdaltools
 
 class ShapefileConverter(object):
     def __init__(self, inputfile, epsg="EPSG:4326"):
@@ -12,7 +12,10 @@ class ShapefileConverter(object):
     
     def convertToGMT(self, outputfile, output_epsg=None):
         print(f"Converting from {self.input} to {outputfile}")
-        ogr = gdaltools.ogr2ogr()
+        ogr2ogr_path = shutil.which("ogr2ogr")
+        if ogr2ogr_path is None:
+            raise FileNotFoundError("ogr2ogr executable not found on PATH")
+        ogr = gdaltools.Ogr2ogr(command_path=ogr2ogr_path)
         ogr.set_encoding("UTF-8")
         ogr.set_input(self.input, srs=self.epsg)
         ogr.set_output(outputfile, file_type='OGR_GMT', srs=output_epsg)

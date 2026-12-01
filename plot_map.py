@@ -136,10 +136,10 @@ if __name__ == "__main__":
 
     # Load earthquakes epicentres, if required:
     if args.overlay_events is not None:
-        mp_epic, dates, mags, weights, uncert = load_points(prms.epicenters_file)
+        mp_epic, durs, mags, weights, uncert = load_points(prms.epicenters_file)
         limits = np.array([0] + args.overlay_events)
-        mp_epic_sel, m_sel, t_sel, w_sel = select_events(mp_epic, mags, dates, weights, bounding_box, limits)
-        print(f'>> Overlay {len(mp_epic_sel.geoms)} epicenters with {limits[1]} <= M < {limits[2]} and {limits[3]} <= T <= {limits[4]}')
+        mp_epic_sel, m_sel, d_sel, w_sel = select_events(mp_epic, mags, durs, weights, bounding_box, limits)
+        print(f'>> Overlay {len(mp_epic_sel.geoms)} epicenters with {limits[1]} <= M < {limits[2]}')
     else:
         mp_epic_sel = None
 

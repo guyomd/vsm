@@ -35,15 +35,15 @@ if __name__ == "__main__":
     mbins = mbins[ibins, :]
 
     # Load magnitude-bins durations:
-    cellinfo, bins_durations_per_cell = load_fmd_file(
+    cellinfo = load_fmd_file(
         prms.bins_file,
         counts[:, 0],  # Longitudes
         counts[:, 1],  # Latitudes
         fmd_file=prms.fmd_info_file,
         ibins=ibins,
         mmin=None)
+    # TODO: check and change everything needed to use directly rates and dismiss separate use of bins_durations per cell
     print(f'counts: min = {counts[:, 2:].min()}   max = {counts[:, 2:].max()}')
-    print(f'bin_durations_per_cell: min = {bins_durations_per_cell.min()}   max = {bins_durations_per_cell.max()}')
     rates_to_csep(counts, bins_durations_per_cell, prms.mesh_step, mbins)
 
 

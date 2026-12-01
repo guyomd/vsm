@@ -30,27 +30,16 @@ class VSMRateConstructor():
         self.resultsdir = Path(self.params.output_dir)
         self.figdir = Path(self.params.figures_dir)
         # Load catalogue:
-        self.epic, self.dates, self.mags, self.weights, uncertainties = load_points(
+        self.epic, self.durs, self.mags, self.weights, uncertainties = load_points(
             self.vsmdir / self.params.epicenters_file)
         # Load magnitude bins:
         self.bins = load_bins(self.vsmdir / self.params.bins_file)  # Each element is a 4-element list
-        # Load densities and coordinates for all cells (will then be decimated if cell indices specified):
-        self.densities, self.ncells, self.nbins, _ = load_grid(
-            self.resultsdir / 'gridded_densities.txt',
+        # Load rates and coordinates for all cells (will then be decimated if cell indices specified):
+        self.rates, self.ncells, self.nbins, _ = load_grid(
+            self.resultsdir / 'gridded_rates.txt',
             scaling_factor=1.0)
-        self.lons = self.densities[:, 0]
-        self.lats = self.densities[:, 1]
-        # Load completeness durations matrix, with shape (n_cells, n_bins):
-        _, self.bin_durations = load_fmd_file(
-            self.vsmdir / self.params.bins_file,
-            self.lons,
-            self.lats,
-            str(self.vsmdir / self.params.fmd_info_file),
-            ibins=[int(v - 1) for v in self.bins[:, 0]],
-            mmin=None,
-            mmax=None,
-            coord_precision=1E-6,
-            verbose=False)
+        self.lons = self.rates[:, 0]
+        self.lats = self.rates[:, 1]
         # Load cell information:
         self._init_cells()
 
@@ -69,7 +58,7 @@ class VSMRateConstructor():
         else:
             self.bounding_box = load_points(self.vsmdir / self.params.bounds_file)
         self.cell_areas_km2 = np.zeros((self.ncells,))
-        self.cell_evts_cnts = np.zeros((self.ncells, self.nbins))
+        self.cell_rates = np.zeros((self.ncells, self.nbins))
         epic_mg = np.array(self.epic.geoms)
         tree = STRtree(epic_mg)
         for i in tqdm(range(self.ncells), desc='Load cell-wise information'):
@@ -81,8 +70,8 @@ class VSMRateConstructor():
             for j in range(self.nbins):
                 m1 = self.bins[j, 1]
                 m2 = self.bins[j, 2]
-                self.cell_evts_cnts[i, j] = np.sum(
-                    np.array([1 for k in ievts if (self.mags[k] >= m1) and (self.mags[k] < m2)])
+                self.cell_rates[i, j] = np.sum(
+                    np.array([1 / self.durs[k] for k in ievts if (self.mags[k] >= m1) and (self.mags[k] < m2)])
                 )
 
     def from_catalogue(self, indices=None, cumulative=True):
@@ -97,20 +86,12 @@ class VSMRateConstructor():
             indices = range(self.ncells)
         idxs = indices
         total_catalog_rates = np.zeros((self.nbins,))
-        total_catalog_rates_lower = np.zeros((self.nbins,))
-        total_catalog_rates_upper = np.zeros((self.nbins,))
         for j in range(self.nbins):
-            comp_durs = self.bin_durations[idxs, j]
-            total_catalog_rates[j] = np.sum( self.cell_evts_cnts[idxs, j] / comp_durs)
-            total_catalog_rates_lower[j] = np.sum( (self.cell_evts_cnts[idxs, j] - np.sqrt(self.cell_evts_cnts[idxs, j])) / comp_durs )
-            total_catalog_rates_upper[j] = np.sum( (self.cell_evts_cnts[idxs, j] + np.sqrt(self.cell_evts_cnts[idxs, j])) / comp_durs )
+            total_catalog_rates[j] = np.sum( self.cell_rates[idxs, j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
         if cumulative:
-            outputs = (np.flip(np.flip(total_catalog_rates).cumsum()),
-                       np.flip(np.flip(total_catalog_rates_lower).cumsum()),
-                       np.flip(np.flip(total_catalog_rates_upper).cumsum())
-                       )
+            outputs = np.flip(np.flip(total_catalog_rates).cumsum())
         else:
-            outputs = (total_catalog_rates, total_catalog_rates_lower, total_catalog_rates_upper)
+            outputs = total_catalog_rates
         return outputs
 
     def from_density_maps(self, bootstrap=True, indices=None, cumulative=True):
@@ -122,13 +103,13 @@ class VSMRateConstructor():
         :param cumulative, bool: If True compute reverse cumulative FMD, otherwise incremental FMD
         """
         if bootstrap:
-            self.std_densities = load_grid(
-                self.resultsdir / 'gridded_densities_std.txt',
+            self.std_rates = load_grid(
+                self.resultsdir / 'gridded_rates_std.txt',
                 scaling_factor=1.0)[0]
         else:
-            self.std_densities = np.zeros_like(self.densities)
-        self.densities_upper = self.densities + self.std_densities
-        self.densities_lower = self.densities - self.std_densities
+            self.std_rates = np.zeros_like(self.rates)
+        self.rates_upper = self.rates + self.std_rates
+        self.rates_lower = self.rates - self.std_rates
         if indices is None:
             indices = range(self.ncells)
         idxs = indices
@@ -136,13 +117,9 @@ class VSMRateConstructor():
         total_rate_obs_lower = np.zeros((self.nbins,))
         total_rate_obs_upper = np.zeros((self.nbins,))
         for j in range(self.nbins):
-            comp_durs = self.bin_durations[idxs, j]
-            total_rate_obs[j] = np.sum( self.densities[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs]
-                                        / comp_durs )
-            total_rate_obs_upper[j] = np.sum( self.densities_upper[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs]
-                                              / comp_durs )
-            total_rate_obs_lower[j] = np.sum( self.densities_lower[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs]
-                                              / comp_durs )
+            total_rate_obs[j] = np.sum( self.rates[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
+            total_rate_obs_upper[j] = np.sum( self.rates_upper[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
+            total_rate_obs_lower[j] = np.sum( self.rates_lower[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
         if cumulative:
             outputs = (np.flip(np.flip(total_rate_obs).cumsum()),
                        np.flip(np.flip(total_rate_obs_lower).cumsum()),

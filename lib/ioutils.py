@@ -27,10 +27,11 @@ class ParameterSet():
         self.density_scaling_factor = 1.0  # Warning: Target scaling area in km^2
         self.is_mc_automatic = False
         self.nb_bootstrap_samples = 0  # When 0: Bootstrap resampling deactivated
-        self.perturb_magnitudes = False  # Activate/De-activate the random perturbation of magnitudes
+        self.perturb_magnitudes = True  # Activate/De-activate the (normal) random perturbation of magnitudes
         self.perturb_locations = True # Activate/De-activate the random perturbation of epicentral locations
         self.perturb_counts = True  # Activate/De-activate the (Poisson) random perturbation of earthquake counts
-        self.b_value_for_correction_term = 1.0  # b-value used to correct the bias of perturbed magnitudes
+        self.perturb_durations = True # Activate/De-activate the (normal) random perturbation of durations
+        self.b_value_for_correction_term = 0.0  # b-value used to correct the bias of perturbed magnitudes
         self.save_realizations = False
         self.nb_parallel_tasks = None
         self.subdivide_polygons = False  # Activate/De-activate Voronoi polygon sub-division into triangles using the germ as a common vertex
@@ -220,12 +221,13 @@ def load_points(filename):
     """
     Load coordinates from input ASCII files.
     Several input format accepted:
-    - Polygons: one vertex per line, two columns: lon, lat
+    - Polygons: one vertex per line, 2-columns format: lon, lat
     - Points/Epicenters: one epicenter per line, 4 or 8 columns
-        * 4 columns format: floating date, lon, lat, magnitude
-        * 5 columns format: equiv. 4 columns format + event weights
-        * 8 columns format: floating date, lon, lat, mag, loc_unc_smaj_km, loc_unc_smin_km, loc_unc_az, mag_unc
-        * 9 columns format: equiv. 8 columns format + event weights
+        * 4-columns format: duration (of completeness interval), lon, lat, magnitude
+        * 5-columns format: equiv. 4-columns format + event weights
+        * 9-columns format: duration (of completeness interval), lon, lat, mag,
+                            dur_unc, loc_unc_smaj_km, loc_unc_smin_km, loc_unc_az, mag_unc
+        * 10-columns format: equiv. 9-columns format + event weights
     """
     def _check_polygon_validity(p):
         if not p.is_valid:
@@ -241,7 +243,7 @@ def load_points(filename):
         _check_polygon_validity(geom)
         return geom
 
-    elif ncols == 4:  # 4-columns format for EPICENTERS: floating date, lon, lat, magnitude
+    elif ncols == 4:  # 4-columns format for EPICENTERS: duration, lon, lat, magnitude
         # NB: small perturbations added to coordinates to avoid duplicates:
         print(f'{filename}:: Loaded {npts} epicenters (no weights, no uncertainties)')
         coords = A[:, 1:3]
@@ -254,12 +256,12 @@ def load_points(filename):
         print(f'{filename}:: Longitude range = [{coords[:, 0].min()}; {coords[:, 0].max()}]')
         print(f'{filename}:: Latitude range = [{coords[:, 1].min()}; {coords[:, 1].max()}]')
         print(f'{filename}:: Magnitude range = [{A[:, 3].min()}; {A[:, 3].max()}]')
-        print(f'{filename}:: Temporal range = [{A[:, 0].min()}; {A[:, 0].max()}]')
+        print(f'{filename}:: Duration range = [{A[:, 0].min()}; {A[:, 0].max()}]')
         geom = MultiPoint(coords)
         prepare(geom)  # In-place geom preparation for MultiPoint performance improvement
-        return geom, A[:, 0], A[:, 3], weights, None  # output: points, dates, mags, unit weights
+        return geom, A[:, 0], A[:, 3], weights, None  # output: points, durations, mags, unit weights
 
-    elif ncols == 5:  # 5-columns format for EPICENTERS with weights: floating date, lon, lat, magnitude, weight
+    elif ncols == 5:  # 5-columns format for EPICENTERS with weights: duration, lon, lat, magnitude, weight
         print(f'{filename}:: Loaded {npts} epicenters (weighted, no uncertainties)')
         coords = A[:, 1:3]
         m = coords.mean(axis=0)
@@ -272,19 +274,21 @@ def load_points(filename):
         print(f'{filename}:: Longitude range = [{coords[:, 0].min()}; {coords[:, 0].max()}]')
         print(f'{filename}:: Latitude range = [{coords[:, 1].min()}; {coords[:, 1].max()}]')
         print(f'{filename}:: Magnitude range = [{A[:, 3].min()}; {A[:, 3].max()}]')
-        print(f'{filename}:: Temporal range = [{A[:, 0].min()}; {A[:, 0].max()}]')
+        print(f'{filename}:: Duration range = [{A[:, 0].min()}; {A[:, 0].max()}]')
         print(f'{filename}:: Weighting range = [{weights.min()}; {weights.max()}]  (sum = {weights.sum()})')
         geom = MultiPoint(coords)
         prepare(geom)  # In-place geom preparation for MultiPoint performance improvement
-        return geom, A[:, 0], A[:, 3], weights, None  # output: points, dates, mags, weights
+        return geom, A[:, 0], A[:, 3], weights, None  # output: points, durations, mags, weights
 
-    elif ncols == 8:  # 4-columns format for EPICENTERS with (loc, mag) uncertainties: floating date, lon, lat, mag, loc_unc_smaj_km, loc_unc_smin_km, loc_unc_az, mag_unc
+    elif ncols == 9:  # 9-columns format: 4 for EPICENTERS (loc, mag) and 5 columns for uncertainties:
+                      # duration, lon, lat, mag, dur_unc, loc_unc_smaj_km, loc_unc_smin_km, loc_unc_az, mag_unc
         print(f'{filename}:: Loaded {npts} epicenters (with loc. & mag. uncertainties, no weights)')
         coords = A[:, 1:3]
-        uncert = {'loc_smaj': A[:, 4],  # Major semi-axis length in km for the ellipsoidal uncertainty
-                  'loc_smin': A[:, 5],  # Minor semi-axis length in km for the ellipsoidal uncertainty
-                  'loc_az': A[:, 6],  # Major semi-axis orientation from North, in degrees
-                  'mag_unc': A[:, 7]  # Magnitude uncertainty
+        uncert = {'dur_unc': A[:, 4], # Uncertainty on duration of completeness interval
+                  'loc_smaj': A[:, 5],  # Major semi-axis length in km for the ellipsoidal uncertainty
+                  'loc_smin': A[:, 6],  # Minor semi-axis length in km for the ellipsoidal uncertainty
+                  'loc_az': A[:, 7],  # Major semi-axis orientation from North, in degrees
+                  'mag_unc': A[:, 8]  # Magnitude uncertainty
                   }
         m = coords.mean(axis=0)
         xe, ye = 10 ** (np.round(np.log10(np.abs(m))) - 6)
@@ -300,18 +304,21 @@ def load_points(filename):
         print(f"{filename}:: Major semi-axis azimuth range = [{uncert['loc_az'].min()}; {uncert['loc_az'].max()}] deg.")
         print(f'{filename}:: Magnitude range = [{A[:,3].min()}; {A[:,3].max()}]')
         print(f"{filename}:: Magnitude uncertainty range = [{uncert['mag_unc'].min()}; {uncert['mag_unc'].max()}]")
-        print(f'{filename}:: Temporal range = [{A[:,0].min()}; {A[:,0].max()}]')
+        print(f'{filename}:: Duration range = [{A[:,0].min()}; {A[:,0].max()}]')
+        print(f"{filename}:: Duration uncertainty range = [{uncert['dur_unc'].min()}; {uncert['dur_unc'].max()}] time units")
         geom = MultiPoint(coords)
         prepare(geom)  # In-place geom preparation for MultiPoint performance improvement
-        return geom, A[:,0], A[:,3], weights, uncert   # output: points, dates, mags, unit weights, uncertainties
+        return geom, A[:,0], A[:,3], weights, uncert   # output: points, durations, mags, unit weights, uncertainties
 
-    elif ncols == 9:  # 4-columns format for EPICENTERS with weights and uncertainties: floating date, lon, lat, mag, loc_unc_smaj_km, loc_unc_smin_km, loc_unc_az, mag_unc, weights
+    elif ncols == 10:  # 10-columns format: 4 columns for EPICENTERS, 5 columns for uncertainties and 1 for the weight:
+                       # durations, lon, lat, mag, dur_unc, loc_unc_smaj_km, loc_unc_smin_km, loc_unc_az, mag_unc, weights
         print(f'{filename}:: Loaded {npts} epicenters (with loc. & mag. uncertainties, and weights)')
         coords = A[:, 1:3]
-        uncert = {'loc_smaj': A[:, 4],  # Major semi-axis length in km for the ellipsoidal uncertainty
-                  'loc_smin': A[:, 5],  # Minor semi-axis length in km for the ellipsoidal uncertainty
-                  'loc_az': A[:, 6],  # Major semi-axis orientation from North, in degrees
-                  'mag_unc': A[:, 7]  # Magnitude uncertainty
+        uncert = {'dur_unc': A[:, 4],  # Uncertainty on duration of completeness interval
+                  'loc_smaj': A[:, 5],  # Major semi-axis length in km for the ellipsoidal uncertainty
+                  'loc_smin': A[:, 6],  # Minor semi-axis length in km for the ellipsoidal uncertainty
+                  'loc_az': A[:, 7],  # Major semi-axis orientation from North, in degrees
+                  'mag_unc': A[:, 8]  # Magnitude uncertainty
                   }
         m = coords.mean(axis=0)
         xe, ye = 10 ** (np.round(np.log10(np.abs(m))) - 6)
@@ -319,7 +326,7 @@ def load_points(filename):
         print(f'{filename}:: Apply minor perturbation to avoid duplicates (dX = {xe}; dY = {ye})')
         coords[:,0] += xe * (1 - 2 * np.random.random(size=npts))
         coords[:,1] += ye * (1 - 2 * np.random.random(size=npts))
-        weights = A[:, 8]
+        weights = A[:, 9]
         print(f'{filename}:: Longitude range = [{coords[:,0].min()}; {coords[:,0].max()}]')
         print(f'{filename}:: Latitude range = [{coords[:,1].min()}; {coords[:,1].max()}]')
         print(f"{filename}:: Major semi-axis length range = [{uncert['loc_smaj'].min()}; {uncert['loc_smaj'].max()}] km")
@@ -327,11 +334,12 @@ def load_points(filename):
         print(f"{filename}:: Major semi-axis azimuth range = [{uncert['loc_az'].min()}; {uncert['loc_az'].max()}] deg.")
         print(f'{filename}:: Magnitude range = [{A[:,3].min()}; {A[:,3].max()}]')
         print(f"{filename}:: Magnitude uncertainty range = [{uncert['mag_unc'].min()}; {uncert['mag_unc'].max()}]")
-        print(f'{filename}:: Temporal range = [{A[:,0].min()}; {A[:,0].max()}]')
+        print(f'{filename}:: Duration range = [{A[:,0].min()}; {A[:,0].max()}]')
+        print(f"{filename}:: Duration uncertainty range = [{uncert['dur_unc'].min()}; {uncert['dur_unc'].max()}] time units")
         print(f'{filename}:: Weighting range = [{weights.min()}; {weights.max()}]  (sum = {weights.sum()})')
         geom = MultiPoint(coords)
         prepare(geom)  # In-place geom preparation for MultiPoint performance improvement
-        return geom, A[:,0], A[:,3], weights, uncert   # output: points, dates, mags, weights, uncertainties
+        return geom, A[:,0], A[:,3], weights, uncert   # output: points, durations, mags, weights, uncertainties
 
 def load_bins(filename):
     """
@@ -350,8 +358,8 @@ def load_bins(filename):
 def load_fmd_file(mbins_file, lons, lats, fmd_file=None, ibins=None, mmin=None, mmax=None, coord_precision=1E-6,
                   verbose=True):
     """
-    Load FMD information (Mmin, Mmax, and optionally bin durations)
-    FMD_FILE Format: LON; LAT; MMIN; MMAX [; BIN_1_DURATION; ...; BIN_n_DURATION]
+    Load FMD information (Mmin, Mmax)
+    FMD_FILE Format: LON; LAT; MMIN; MMAX
     Note:
         Missing MMax can be indicated as -9 or NaN in the input file.
     :param lons, lats: np.ndarray, cell longitudes and latitudes
@@ -367,40 +375,30 @@ def load_fmd_file(mbins_file, lons, lats, fmd_file=None, ibins=None, mmin=None, 
         # By default, use all magnitude-bins:
         ibins = list(range(mbins.shape[0]))  # Bin indexes, NOT id's !
     nbins = len(ibins)
-    mbins_durs = mbins[ibins, 4] - mbins[ibins, 3]  # Completeness durations for magnitude-bins
-
-    mbins_durs_per_cell = np.ones((ncells, nbins))
-    for i in range(ncells):
-        # NB: bin list should normally be decimated to included only NBINS intervals:
-        mbins_durs_per_cell[i, :] = mbins_durs
 
     cellinfo = np.ones((ncells, 4))  # For series of (lon, lat, mmin, mmax)
     cellinfo[:, 0] = lons
     cellinfo[:, 1] = lats
     if isinstance(fmd_file, str):
-        print(f'>> Read limits (and optionally, durations) of freq.-mag. '
-              + f'distributions in "{fmd_file}"')
+        ## When FMD-INFO file is provided (must have at least 3 columns (lon, lat, mmin)
+        print(f'>> Read limits of FMD in "{fmd_file}"')
         gridinfo = np.loadtxt(fmd_file, delimiter=';', comments='#')
         # Check GRIDINFO Format:
-        # gridinfo[i,:] = [lon, lat, mmin, mmax, dur_i, dur_i+1, ..., dur_N]
+        # gridinfo[i,:] = [lon, lat, mmin, mmax]
         loaded_params = ''
         if gridinfo.shape[1] < 3:
             raise ValueError(f"{fmd_file}:: Missing columns (at least 3 required: lon, lat, mmin)")
         elif gridinfo.shape[1] == 3:
             print(f'{fmd_file}:: No max. magnitude specified, will use Mmax = Inf (untruncated model)')
-            print(f'{fmd_file}:: No durations. Will use bin durations from {mbins_file}')
             loaded_params = 'Mmin'
         elif gridinfo.shape[1] == 4:
             print(f'{fmd_file}:: Will use max. magnitudes as specified in file')
-            print(f'{fmd_file}:: No durations. Will use bin durations from {mbins_file}')
             loaded_params = 'Mmin, Mmax'
-        elif gridinfo.shape[1] > 4:
-            print(f'{fmd_file}:: Specified bin durations will supercede those given in "{mbins_file}"')
-            loaded_params = 'Mmin, Mmax and bin durations'
 
         mmin_mesg_displayed = False
         mmax_mesg_displayed = False
         for i in range(ncells):
+            # Find cell index J in array GRIDINFO
             j = np.where((np.abs(gridinfo[:, 0] - cellinfo[i, 0]) < coord_precision) & \
                          (np.abs(gridinfo[:, 1] - cellinfo[i, 1]) < coord_precision) )[0]
             if len(j) == 0:
@@ -411,12 +409,11 @@ def load_fmd_file(mbins_file, lons, lats, fmd_file=None, ibins=None, mmin=None, 
             elif len(j) > 1:
                 raise ValueError(f'{fmd_file}:: Found several lines with coordinates matching '
                                + f'({cellinfo[i, 0]:.6f}; {cellinfo[i, 1]}): {j}')
-
             cellinfo[i, :2] = np.squeeze(gridinfo[j, :2])  # Copy (lon, lat) values
 
             # Manage Mmin values:
             if mmin is None:
-                cellinfo[i, 2] = np.squeeze(gridinfo[j, 2])  # Copy Mmin values
+                cellinfo[i, 2] = np.squeeze(gridinfo[j, 2])  # Copy Mmin values from FMD_INFO grid
             else:
                 if not mmin_mesg_displayed:
                     print(f'{fmd_file}:: WARNING! Overwrite MMIN with the value given in command-line ({mmin:.2f})')
@@ -438,12 +435,10 @@ def load_fmd_file(mbins_file, lons, lats, fmd_file=None, ibins=None, mmin=None, 
                     mmax_mesg_displayed = True
                 cellinfo[i, 3] = mmax
 
-            # Update bin durations, if available in gridinfo:
-            if gridinfo.shape[1] > 4:
-                mbins_durs_per_cell[i, :] = np.squeeze(gridinfo[j, [4 + k for k in ibins]])
         print(f'{fmd_file}:: Loaded FMD parameters ({loaded_params}) for {ncells} cells')
 
-    else:  # No file given
+    else:
+        # No FMD_INFO file given, set uniform Mmin and Mmax values from input arguments or magnitude bins limits
         print('>> Un-specified option "file_for_FMD_limits_and_durations" in configuration file')
         print('>> MMAX: No upper truncation (i.e., MMAX = inf.)')
         if mmin is None:
@@ -459,7 +454,7 @@ def load_fmd_file(mbins_file, lons, lats, fmd_file=None, ibins=None, mmin=None, 
             print(f'>> MMAX: Use the value given in command-line for all pixels ({mmax:.2f})')
         cellinfo[:, 2] = mmin
         cellinfo[:, 3] = mmax
-    return cellinfo, mbins_durs_per_cell
+    return cellinfo
 
 def polygons_to_file(filename, polygons: GeometryCollection, zvalues=None, verbose=True):
     """
@@ -590,7 +585,7 @@ def load_grid(filename: str, scaling_factor=1.0):
     return values, ncells, nbins, bin_ids
 
 
-def rates_to_csep(counts, bins_durations, mesh_step, magbins, verbose=True):
+def rates_to_csep(rates, mesh_step, magbins, verbose=True):
     """
     Format gridded rates data into the CSEP default gridded-forecast format.
 
@@ -600,10 +595,10 @@ def rates_to_csep(counts, bins_durations, mesh_step, magbins, verbose=True):
     Each row represents a single space-magnitude bin and the entire forecast file
     contains the rate for a specified time-horizon.
 
-    :param counts, numpy.ndarray, one cell per line, with columns ordered as follows: formatted
-        as counts[k,:] = [lon, lat, bin_i, bin_i+1, ..., bin_N]
+    :param rates, numpy.ndarray, one cell per line, with columns ordered as follows: formatted
+        as rates[k,:] = [lon, lat, bin_i, bin_i+1, ..., bin_N]
     """
-    ncells = counts.shape[0]
+    ncells = rates.shape[0]
     nbins = magbins.shape[0]
     mmins = magbins[:, 1]
     mmaxs = magbins[:, 2]
@@ -616,12 +611,8 @@ def rates_to_csep(counts, bins_durations, mesh_step, magbins, verbose=True):
     nb = 0  # Number of valid bin (with specified durations)
 
     for i in range(ncells):
-        # Check for valid durations and non-zero earthquake counts:
-        if np.any(bins_durations[i, :] == -9) or (counts[i, 2:].sum() == 0.0):
-            continue
-        else:
-            k += 1
-            nb += nbins
+        k += 1
+        nb += nbins
         lon, lat = counts[i, 0:2]
         for j in range(nbins):
             csep_array[k * nbins + j, :] = np.array([lon - 0.5 * mesh_step,
@@ -632,7 +623,7 @@ def rates_to_csep(counts, bins_durations, mesh_step, magbins, verbose=True):
                                          maxdepth,
                                          mmins[j],
                                          mmaxs[j],
-                                         counts[i, 2 + j] / bins_durations[i, j],  # Seismic rate
+                                         rates[i, 2 + j],  # Seismic rate
                                          flag])
 
     # Update output array size (remove unused lines):
