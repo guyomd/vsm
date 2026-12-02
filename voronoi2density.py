@@ -361,14 +361,14 @@ class VoronoiSmoothingAlgorithm:
 
     def random_sampling_durations(self, durs, uncert: dict, rng):
         """
-        Apply a normally-distributed perturbations to an array of magnitudes.
+        Apply a uniformly-distributed perturbations to an array of magnitudes.
 
         :param durs: numpy.ndarray, array of durations of completeness intervals
         :param uncert: dict, durations uncertainties stored in field uncert['dur_unc']
 
         :return: numpy.ndarray, array of randomly perturbed duration values
         """
-        return np.array([rng.normal(loc=durs[i], scale=uncert['dur_unc'][i]) for i in range(len(durs))])
+        return np.array([rng.uniform(low=durs[i] - uncert['dur_unc'][i], high=durs[i] + uncert['dur_unc'][i]) for i in range(len(durs))])
 
 
     def build_regular_mesh(self, bounds):
