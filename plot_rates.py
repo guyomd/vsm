@@ -7,6 +7,7 @@ from pathlib import Path
 import pygmt
 from argparse import ArgumentParser
 
+import shapely
 from vsm.lib.constructors import VSMRateConstructor
 
 # TODO: Reorganize code to isolate plot function, output file production, etc...
@@ -38,6 +39,22 @@ class CommandLineParser():
                             help="Output filename (and path) for figure. Default: vsm_rates.png",
                             default=None)
 
+        self.parser.add_argument('-w', '--write-rates',
+                                 help="Save observed, reconstructed and modelled rates in text-delimited format",
+                                 action='store_true')
+
+        self.parser.add_argument('-s', '--show_inset',
+                                 help="Overlay map inset on plot, highlighting cell(s) associated with indices",
+                                 action='store_true')
+
+        self.parser.add_argument('--no-obs',
+                                 help="Exclude observed (catalogue) rates from plot",
+                                 action='store_true')
+
+        self.parser.add_argument('--no-interp',
+                                 help="Exclude interpolated rates from plot",
+                                 action='store_true')
+
         self.parser.add_argument('--no-model',
                             help="Remove FMD modelled rates (based on a, b-values) from plot",
                             action='store_true')
@@ -46,9 +63,6 @@ class CommandLineParser():
                             help="Display a- and b-values used to reconstruct FMD on the graph",
                             action='store_true')
 
-        self.parser.add_argument('-w', '--write-rates',
-                            help="Save observed, reconstructed and modelled rates in text-delimited format",
-                            action='store_true')
 
     def parse_command_line(self):
         self.args = self.parser.parse_args()
@@ -96,8 +110,146 @@ class CommandLineParser():
 
 
 
-def make_plot():
-    pass
+def make_plot(mags, cat_rate=None, interp_rates=None, fmd_models=None, show_ab=False, fmd_params=None,
+              inset_polygons=None, inset_bounds=None, title='', figname=None):
+    """
+    Build graphs with cumulative annual rates of earthquakes obtained from observations, interpolation and modelling
+
+    :param mags, iterable: Magnitude coordinates along the X-axis
+    :param cat_rate, iterable: Cumulative annual rates observed in the catalogue
+    :param interp_rates, tuple: Earthquake rates obtained by interpolated in the VSM algorithm.
+        This variable should contain 3 elements: (interp_rate, interp_rate_low, interp_rate_upp).
+    :param fmd_models, tuple:  Earthquake rates modelled from G-R model and (a, b) parameters in each cell.
+        This variable should contain 3 elements: (interp_rate, interp_rate_low, interp_rate_upp).
+    :param show_ab, bool: specify whether or not to print (a, b) values (with uncertainties) on the graph.
+    :param fmd_params, np.ndarray with shape (nv, 5): Cell-wise FMD parameters formatted as follows. One line per cell.
+        Each line contains 5 columns ordered as [[index, a, da, b, db]].
+    :param inset_polygons, None or shapely.MultiPolygon: If not None, overlay a map inset on plot highlighting cell(s) area(s).
+    :param inset_bounds, list: Geographical bounds for inset map : [xmin, xmax, ymin, ymax].
+    :param title, str: Figure title
+    :param figname, str: Output path for figure name. If None, figure is returned, but not saved.
+
+    :return fig, pygmt.Figure instance
+    """
+    # Define plot variables:
+    ymin = np.inf
+    ymax = -np.inf
+    if interp_rates is not None:
+        ymin = min([ ymin, 10 ** np.floor(np.log10(interp_rates[0].min())) ])
+        ymax = max([ ymax, 10 ** np.ceil(np.log10(interp_rates[0].max())) ])
+    if fmd_models is not None:
+        ymin = min([ ymin, 10 ** np.floor(np.log10(fmd_models[0].min())) ])
+        ymax = max([ymax, 10 ** np.ceil(np.log10(fmd_models[0].max()))])
+    xmin = constr.bins[:, 1].min() - 0.5
+    xmax = constr.bins[:, 2].max()
+    mags_shaded_area = mags.tolist() + mags[::-1].tolist()
+
+    # Build PyGMT plot:
+    fig = pygmt.Figure()
+    fig.basemap(region=[xmin, xmax, ymin, ymax],
+                projection="X10c/10cl",
+                frame=[f'WSne+t{title}', 'xafg+lMagnitude', 'ya1fg3+lCumulative rate  [yr@+-1@+]'])
+
+    if cat_rate is not None:
+        # Keep only bins with more than 0 catalogue counts:
+        inz = cat_rate > 0
+        cat_rate = cat_rate[inz]
+        mags_cat = mags[inz]
+        fig.plot(x=mags_cat,
+                 y=cat_rate,
+                 style='c0.25c',
+                 fill='darkgray'
+                 )
+        fig.plot(x=mags_cat,
+                 y=cat_rate,
+                 pen='0.5p,gray,solid',
+                 label='Total catalogue rates'
+                 )
+
+    if interp_rates is not None:
+        interp_rate, interp_rate_low, interp_rate_upp  = interp_rates
+        interp_rate_shaded = interp_rate_low.tolist() + interp_rate_upp[::-1].tolist()
+        fig.plot(x=mags_shaded_area,
+                 y=interp_rate_shaded,
+                 pen=None,
+                 fill='lightred',
+                 transparency=80,
+                 close=True)
+        fig.plot(x=mags,
+                 y=interp_rate_low,
+                 pen='0.5p,orangered,solid'
+                 )
+        fig.plot(x=mags,
+                 y=interp_rate_upp,
+                 pen='0.5p,orangered,solid'
+                 )
+        fig.plot(x=mags,
+                 y=interp_rate,
+                 style='s0.15c',
+                 fill='orangered'
+                 )
+        fig.plot(x=mags,
+                 y=interp_rate,
+                 pen='1p,orangered,solid',
+                 label='Total rate estimated from density maps'
+                 )
+
+    if fmd_models is not None:
+        fmd_model, fmd_model_low, fmd_model_upp = fmd_models
+        fmd_model_shaded = fmd_model_low.tolist() + fmd_model_upp[::-1].tolist()
+        fig.plot(x=mags,
+                 y=fmd_model_low,
+                 pen='0.25p,black,dashed'
+                 )
+        fig.plot(x=mags,
+                 y=fmd_model_upp,
+                 pen='0.25p,black,dashed'
+                 )
+        fig.plot(x=mags,
+                 y=fmd_model,
+                 pen='0.75p,black,dashed',
+                 label='Total rate predicted by FMD models',
+                 )
+
+    if show_ab:
+        nv = fmd_params.shape[0]
+        dy = ymax - ymin
+        for j in range(nv):
+            fig.text(x=0.02,
+                     y=0.05 + j * 0.04,
+                     region=[0, 1, 0, 1],
+                     projection="X10c/10c",
+                     frame=None,
+                     justify="BL",
+                     text=f"{fmd_params[j, 0]}: a = {fmd_params[j, 1]:.2f} +/- {fmd_params[j, 2]:.2f}, b = {fmd_params[j, 3]:.2f} +/- {fmd_params[j, 4]:.2f}",
+                     )
+    fig.legend()
+
+    if inset_polygons is not None:
+        # Add map inset in the bottom left corner:
+        with fig.inset(position="jBL+o0.3c/0.3c",
+                       box="+pblack",
+                       region=inset_bounds,
+                       projection='M3c'):
+            fig.coast(
+                land="gray",
+                borders=1,
+                resolution="i",
+                water="white")
+            for pol in mpoly.geoms:
+                xx, yy = pol.exterior.coords.xy
+                fig.plot(x=xx,
+                         y=yy,
+                         close=True,
+                         pen="0.2p,black,solid",
+                         fill="red",
+                         transparency=50)
+
+    if figname is None:
+        return fig
+    else:
+        fig.savefig(figname)
+        print(f'>> Saved figure in "{figname}"')
 
 
 def write_rates_in_csv_format(file_path: Path, mags, rate_mean, rate_low, rate_upp, label_prefix='Rate'):
@@ -127,6 +279,7 @@ if __name__ == "__main__":
     figures_path, figures_label = input_parser.define_figure_names(constr.figdir)
 
     ### Loop over graphs (NB: one graph for each -i command-line option instance)
+    inset_bounds = [constr.cells.bounds[0], constr.cells.bounds[2], constr.cells.bounds[1], constr.cells.bounds[3]]
     for k in range(ng):
         if graph_indices[k] is None:
             cell_indices = None
@@ -140,111 +293,62 @@ if __name__ == "__main__":
             total_area = constr.cell_areas_km2[cell_indices].sum()
             figure_title = f"Subdomain {graph_indices[k]}  ({total_area:.0f} km@+2@+)"
 
-        cat_rate = constr.from_catalogue(cumulative=True, indices=cell_indices)
-        interp_rate, interp_rate_low, interp_rate_upp = constr.from_density_maps(cumulative=True,
-                                                                                 indices=cell_indices,
-                                                                                 bootstrap=args.use_bootstrap_results)
+        if args.no_obs is False:
+            cat_rate = constr.from_catalogue(cumulative=True, indices=cell_indices)
+        else:
+            cat_rate = None
+
+        if args.no_interp is False:
+            # Include interpolated rates in plot:
+            interp_rate, interp_rate_low, interp_rate_upp = \
+                constr.from_density_maps(cumulative=True,
+                                         indices=cell_indices,
+                                         bootstrap=args.use_bootstrap_results)
+            interp_rates = (interp_rate, interp_rate_low, interp_rate_upp)
+        else:
+            # Exclude interpolated rates from plot:
+            interp_rates = None
+
+        fmd_models = None
+        fmd_params = None
         if args.no_model is False:
-            # Do add FMD model:
-            fmd_model, fmd_model_low, fmd_model_upp, a, da, b, db = \
+            # Do include FMD model in plot:
+            fmd_model, fmd_model_low, fmd_model_upp, a, da, b, db, idxs = \
                 constr.from_fmd_parameters(cumulative=True,
                                            indices=cell_indices,
                                            bootstrap=args.use_bootstrap_results)
-            ymin = 10 ** np.floor(np.log10(min([fmd_model.min(), interp_rate.min()])))
-            ymax = 10 ** np.ceil(np.log10(max([fmd_model.max(), interp_rate.max()])))
+            fmd_models = (fmd_model, fmd_model_low, fmd_model_upp)
+
+        ### Plot rates:
+        mags = constr.bins[:, 1]  # For cumulative FMD
+        # mags = cons.bins[:, 1] + 0.5 * (cons.bins[:, 2] - cons.bins[:, 1]) # For non-cumulative FMD
+        if args.show_inset:
+            if cell_indices is None:
+                mpoly = constr.cells  # MultiPolygon of all cells
+            else:
+                mpoly = shapely.MultiPolygon([constr.cells.geoms[j] for j in cell_indices])
+            print(f'INFO: Add map inset ({len(mpoly.geoms)} polygons)')
         else:
-            # Ignore FMD model from plot:
-            ymin = 10 ** np.floor(np.log10(interp_rate.min()))
-            ymax = 10 ** np.ceil(np.log10(interp_rate.max()))
+            mpoly = None
 
-        ### Define plot variables:
-        mags = constr.bins[:, 1] # For cumulative FMD
-        #mags = cons.bins[:, 1] + 0.5 * (cons.bins[:, 2] - cons.bins[:, 1]) # For non-cumulative FMD
-        ymin = 10 ** np.floor(np.log10(min([fmd_model.min(), interp_rate.min()])))
-        ymax = 10 ** np.ceil(np.log10(max([fmd_model.max(), interp_rate.max()])))
-        mags_shaded_area = mags.tolist() + mags[::-1].tolist()
-        xmin = constr.bins[:, 1].min() - 0.5
-        xmax = constr.bins[:, 2].max()
+        if cell_indices is None:
+            if args.no_model is False:
+                na = a.shape[0]
+                fmd_params = np.array([[idxs[j] + 1, a[j], da[j], b[j], db[j]] for j in range(na)])
+        else:
+            if args.no_model is False:
+                fmd_params = np.array([[cell_indices[j], a[j], da[j], b[j], db[j]] for j in range(len(cell_indices))])
 
-        ### Make plot:
-        fig = pygmt.Figure()
-        fig.basemap(region=[xmin, xmax, ymin, ymax],
-                    projection="X10c/10cl",
-                    frame=[f'WSne+t{figure_title}', 'xafg+lMagnitude', 'ya1fg3+lCumulative rate  [yr@+-1@+]'])
-
-        # Keep only bins with more than 0 catalogue counts:
-        inz = cat_rate > 0
-        cat_rate = cat_rate[inz]
-        mags_cat = mags[inz]
-        fig.plot(x=mags_cat,
-                 y=cat_rate,
-                 style='c0.25c',
-                 fill='darkgray'
-                 )
-        fig.plot(x=mags_cat,
-                 y=cat_rate,
-                 pen='0.5p,gray,solid',
-                 label='Total catalogue rates'
-                 )
-
-        interp_rate_shaded = interp_rate_low.tolist() + interp_rate_upp[::-1].tolist()
-        fig.plot(x=mags_shaded_area,
-                 y=interp_rate_shaded,
-                 pen=None,
-                 fill='lightred',
-                 transparency=80,
-                 close=True)
-        fig.plot(x=mags,
-                 y=interp_rate_low,
-                 pen='0.5p,orangered,solid'
-                 )
-        fig.plot(x=mags,
-                 y=interp_rate_upp,
-                 pen='0.5p,orangered,solid'
-                 )
-        fig.plot(x=mags,
-                 y=interp_rate,
-                 style='s0.15c',
-                 fill='orangered'
-                 )
-        fig.plot(x=mags,
-                 y=interp_rate,
-                 pen='1p,orangered,solid',
-                 label='Total rate estimated from density maps'
-                 )
-
-        if args.no_model is False:
-            fmd_model_shaded = fmd_model_low.tolist() + fmd_model_upp[::-1].tolist()
-            fig.plot(x=mags,
-                     y=fmd_model_low,
-                     pen='0.25p,black,dashed'
-                     )
-            fig.plot(x=mags,
-                     y=fmd_model_upp,
-                     pen='0.25p,black,dashed'
-                     )
-            fig.plot(x=mags,
-                     y=fmd_model,
-                     pen='0.75p,black,dashed',
-                     label='Total rate predicted by FMD models',
-                     )
-
-        if args.show_ab:
-            nv = len(cell_indices)
-            dy = ymax - ymin
-            yvals = np.logspace(np.log10(ymin), 0.25 * np.log10(ymax), nv + 2)
-            for j in range(nv):
-                fig.text(x=0.02,
-                         y= 0.05 + j * 0.04,
-                         region=[0, 1, 0, 1],
-                         projection="X10c/10c",
-                         frame=None,
-                         justify="BL",
-                         text = f"{args.index[j]}: a = {a[j]:.2f} +/- {da[j]:.2f}, b = {b[j]:.2f} +/- {db[j]:.2f}",
-                         )
-        fig.legend()
-        fig.savefig(figures_path[k])
-        print(f'>> Saved figure in "{figures_path[k]}"')
+        make_plot(mags,
+                  cat_rate=cat_rate,
+                  interp_rates=interp_rates,
+                  fmd_models=fmd_models,
+                  show_ab=args.show_ab,
+                  fmd_params=fmd_params,
+                  inset_polygons=mpoly,
+                  inset_bounds=inset_bounds,
+                  title=figure_title,
+                  figname=figures_path[k])
 
         ### Eventually, output rates in CSV format:
         if args.write_rates:

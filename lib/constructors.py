@@ -103,9 +103,12 @@ class VSMRateConstructor():
         :param cumulative, bool: If True compute reverse cumulative FMD, otherwise incremental FMD
         """
         if bootstrap:
-            self.std_rates = load_grid(
-                self.resultsdir / 'gridded_rates_std.txt',
-                scaling_factor=1.0)[0]
+            rates_std_file = self.resultsdir / 'gridded_rates_std.txt'
+            try:
+                self.std_rates = load_grid(rates_std_file,
+                                           scaling_factor=1.0)[0]
+            except FileNotFoundError:
+                raise ValueError(f'Missing file "{rates_std_file}". \n>> HINT: Check for unexpected option "-u" on the command-line !')
         else:
             self.std_rates = np.zeros_like(self.rates)
         self.rates_upper = self.rates + self.std_rates
@@ -174,11 +177,11 @@ class VSMRateConstructor():
             outputs = (np.flip(np.flip(total_rate_model).cumsum()),
                        np.flip(np.flip(total_rate_model_lower).cumsum()),
                        np.flip(np.flip(total_rate_model_upper).cumsum()),
-                       self.a[idxs], self.da[idxs], self.b[idxs], self.db[idxs]
+                       self.a[idxs], self.da[idxs], self.b[idxs], self.db[idxs], idxs
                        )
         else:
             outputs = (total_rate_model, total_rate_model_lower, total_rate_model_upper,
-                       self.a[idxs], self.da[idxs], self.b[idxs], self.db[idxs])
+                       self.a[idxs], self.da[idxs], self.b[idxs], self.db[idxs], idxs)
         return outputs
 
 

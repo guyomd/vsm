@@ -303,7 +303,7 @@ class VoronoiSmoothingAlgorithm:
 
             if self.prms.perturb_magnitudes:
                 # If required, do perturb magnitudes:
-                bs_mags = self.perturb_magnitudes(
+                bs_mags = self.random_sampling_magnitudes(
                     mags,
                     uncert,
                     rng,
@@ -316,7 +316,7 @@ class VoronoiSmoothingAlgorithm:
 
             if self.prms.perturb_durations:
                 # If required, do perturb durations:
-                bs_durs = self.perturb_durations(
+                bs_durs = self.random_sampling_durations(
                     durations,
                     uncert,
                     rng)
@@ -336,7 +336,7 @@ class VoronoiSmoothingAlgorithm:
         return mp_epic_m_samples, mags_samples, durs_samples, weights_samples
 
 
-    def perturb_magnitudes(self, mags, uncert: dict, rng, correct_bias=True, b_value=1.0):
+    def random_sampling_magnitudes(self, mags, uncert: dict, rng, correct_bias=True, b_value=1.0):
         """
         Apply a normally-distributed perturbations to an array of magnitudes.
 
@@ -359,7 +359,7 @@ class VoronoiSmoothingAlgorithm:
         return magp
 
 
-    def perturb_durations(self, durs, uncert: dict, rng):
+    def random_sampling_durations(self, durs, uncert: dict, rng):
         """
         Apply a normally-distributed perturbations to an array of magnitudes.
 

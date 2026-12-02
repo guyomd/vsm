@@ -137,29 +137,18 @@ class ParameterSet():
 
                 elif items[0] == 'nb_bootstrap_samples:':
                     self.nb_bootstrap_samples = int(items[1])
-                    if self.nb_bootstrap_samples > 0 :
-                        print(f'{filename}:: Apply bootstrap resampling with {self.nb_bootstrap_samples} samples')
 
                 elif items[0] == 'perturb_magnitudes:':
                     self.perturb_magnitudes = (items[1].strip().lower() == 'true')
-                    if self.perturb_magnitudes :
-                        print(f'{filename}:: Activate the random perturbation of magnitudes in the bootstrapping process')
-                    elif self.nb_bootstrap_samples > 0:
-                        print(f'{filename}:: De-activate the random perturbation of magnitudes in the bootstrapping process')
 
                 elif items[0] == 'perturb_locations:':
                     self.perturb_locations = (items[1].strip().lower() == 'true')
-                    if self.perturb_locations :
-                        print(f'{filename}:: Activate the random perturbation of epicentres in the bootstrapping process')
-                    elif self.nb_bootstrap_samples > 0:
-                        print(f'{filename}:: De-activate the random perturbation of epicenters in the bootstrapping process')
 
                 elif items[0] == 'perturb_counts:':
                     self.perturb_counts = (items[1].strip().lower() == 'true')
-                    if self.perturb_counts :
-                        print(f'{filename}:: Activate the (Poisson) random perturbation of counts in the bootstrapping process')
-                    elif self.nb_bootstrap_samples > 0:
-                        print(f'{filename}:: De-activate the (Poisson) random perturbation of counts in the bootstrapping process')
+
+                elif items[0] == 'perturb_durations:':
+                    self.perturb_durations = (items[1].strip().lower() == 'true')
 
                 elif items[0] == 'b_value_to_remove_bias_on_perturbed_magnitudes:':
                     self.b_value_for_correction_term = float(items[1])
@@ -184,6 +173,41 @@ class ParameterSet():
                     else:
                         print(f'{filename}:: De-activated Voronoi polygon subdivision in triangles')
 
+                elif not items[0].startswith('#'):
+                    # Print warning message for other un-commented lines:
+                    print(f'{filename}:: WARNING !! Unknown item "{items[0]}"')
+
+        # Handles options settings and messaging for bootstrapping features:
+        if self.nb_bootstrap_samples > 0:
+            # Apply bootstrapping on selected components (magnitudes, locations, counts, durations):
+            print(f'{filename}:: Apply bootstrapping to propagate catalogue uncertainties ({self.nb_bootstrap_samples} samples)')
+            if self.perturb_magnitudes:
+                print(f'{filename}:: --> random sampling of magnitudes (normal distribution) ')
+            else:
+                print(f'{filename}:: --> deactivated random sampling of magnitudes')
+            if self.perturb_locations:
+                print(f'{filename}:: --> random sampling of epicentres (based on uncertainty ellipsoids)')
+            else:
+                print(f'{filename}:: --> deactivated the random sampling of epicenters')
+            if self.perturb_counts:
+                print(f'{filename}:: --> random sampling of earthquake occurrences (based on Poisson distribution)')
+            else:
+                print(f'{filename}:: --> deactivated random sampling of earthquake occurrences')
+            if self.save_realizations:
+                bsfilesdir = os.path.join(self.output_dir, 'bootstrap')
+                if not os.path.isdir(bsfilesdir):
+                    os.mkdir(bsfilesdir)
+                print(f'{filename}:: Output directory for bootstrapped realizations is "{bsfilesdir}"')
+        elif self.nb_bootstrap_samples == 0:
+            # Do not use bootstrapping:
+            self.perturb_magnitudes = False
+            self.perturb_locations = False
+            self.perturb_counts = False
+            self.perturb_durations = False
+            print(f'{filename}:: Catalogue bootstrapping deactivated')
+        elif self.nb_bootstrap_samples < 0:
+            raise ValueError(f'{filename}:: ERROR ! Number of bootstrap samples cannot be negative')
+
         # Defensive programming: check for missing specifications
         for attname in ['epicenters_file',
                         'bins_file',
@@ -195,17 +219,6 @@ class ParameterSet():
                 raise_str = f'{filename}:: Missing specification for variable "{attname}". ' \
                     + 'See function lib.ioutils.load_settings().'
                 raise ValueError(f'{raise_str}')
-
-        # Special case for the bootstrapping option:
-        if self.nb_bootstrap_samples == 0:
-            print(f'{filename}:: bootstrap resampling deactivated')
-        elif (self.nb_bootstrap_samples > 0) and self.save_realizations:
-            bsfilesdir = os.path.join(self.output_dir, 'bootstrap')
-            if not os.path.isdir(bsfilesdir):
-                os.mkdir(bsfilesdir)
-            print(f'{filename}:: Output directory for bootstrap results is "{bsfilesdir}"')
-        elif self.nb_bootstrap_samples < 0:
-            raise ValueError(f'{filename}:: ERROR ! Number of bootstrap samples cannot be negative')
 
 
 def unique_rows(a):  # Unused
