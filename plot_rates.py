@@ -10,9 +10,6 @@ from argparse import ArgumentParser
 import shapely
 from vsm.lib.constructors import VSMRateConstructor
 
-# TODO: Reorganize code to isolate plot function, output file production, etc...
-# TODO: Add inset based on fmd_histogram implementation
-# TODO: Update colorscheme to match plot_fmd.py scheme
 # TODO: Enable range indexing feature, e.g. 10-15 for cells from index 10 to 15 (inclusive)
 
 class CommandLineParser():
@@ -140,6 +137,9 @@ def make_plot(mags, cat_rate=None, interp_rates=None, fmd_models=None, show_ab=F
     if fmd_models is not None:
         ymin = min([ ymin, 10 ** np.floor(np.log10(fmd_models[0].min())) ])
         ymax = max([ymax, 10 ** np.ceil(np.log10(fmd_models[0].max()))])
+    if cat_rate is not None:
+        ymin = min([ymin, 10 ** np.floor(np.log10(cat_rate[cat_rate > 0].min()))])
+        ymax = max([ymax, 10 ** np.ceil(np.log10(cat_rate[cat_rate > 0].max()))])
     xmin = constr.bins[:, 1].min() - 0.5
     xmax = constr.bins[:, 2].max()
     mags_shaded_area = mags.tolist() + mags[::-1].tolist()
@@ -158,31 +158,36 @@ def make_plot(mags, cat_rate=None, interp_rates=None, fmd_models=None, show_ab=F
         fig.plot(x=mags_cat,
                  y=cat_rate,
                  style='c0.25c',
-                 fill='darkgray'
+                 fill='darkgray',
+                 pen='0.25p,dimgray,solid'
                  )
         fig.plot(x=mags_cat,
                  y=cat_rate,
-                 pen='0.5p,gray,solid',
+                 pen='0.75p,dimgray,solid',
                  label='Total catalogue rates'
                  )
 
     if interp_rates is not None:
         interp_rate, interp_rate_low, interp_rate_upp  = interp_rates
-        interp_rate_shaded = interp_rate_low.tolist() + interp_rate_upp[::-1].tolist()
+        interp_rate_shaded = np.array(interp_rate_low.tolist() + interp_rate_upp[::-1].tolist())
+        interp_rate_shaded[interp_rate_shaded == 0.0] = ymin
         fig.plot(x=mags_shaded_area,
                  y=interp_rate_shaded,
                  pen=None,
-                 fill='lightred',
+                 #fill='lightred',
                  transparency=80,
-                 close=True)
+                 close=False)
+        interp_rate_low[interp_rate_low == 0.0] = ymin
         fig.plot(x=mags,
                  y=interp_rate_low,
                  pen='0.5p,orangered,solid'
                  )
+        interp_rate_upp[interp_rate_upp == 0.0] = ymin
         fig.plot(x=mags,
                  y=interp_rate_upp,
                  pen='0.5p,orangered,solid'
                  )
+        interp_rate[interp_rate == 0.0] = ymin
         fig.plot(x=mags,
                  y=interp_rate,
                  style='s0.15c',
@@ -196,7 +201,7 @@ def make_plot(mags, cat_rate=None, interp_rates=None, fmd_models=None, show_ab=F
 
     if fmd_models is not None:
         fmd_model, fmd_model_low, fmd_model_upp = fmd_models
-        fmd_model_shaded = fmd_model_low.tolist() + fmd_model_upp[::-1].tolist()
+        fmd_model_shaded = np.array(fmd_model_low.tolist() + fmd_model_upp[::-1].tolist())
         fig.plot(x=mags,
                  y=fmd_model_low,
                  pen='0.25p,black,dashed'
@@ -337,6 +342,8 @@ if __name__ == "__main__":
                 fmd_params = np.array([[idxs[j] + 1, a[j], da[j], b[j], db[j]] for j in range(na)])
         else:
             if args.no_model is False:
+                if len(a) == 0:
+                    raise IndexError('No matching cell with non-NaN a-values !')
                 fmd_params = np.array([[cell_indices[j], a[j], da[j], b[j], db[j]] for j in range(len(cell_indices))])
 
         make_plot(mags,

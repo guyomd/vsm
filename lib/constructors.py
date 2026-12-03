@@ -116,20 +116,21 @@ class VSMRateConstructor():
         if indices is None:
             indices = range(self.ncells)
         idxs = indices
-        total_rate_obs = np.zeros((self.nbins,))
-        total_rate_obs_lower = np.zeros((self.nbins,))
-        total_rate_obs_upper = np.zeros((self.nbins,))
+        total_rate_interp = np.zeros((self.nbins,))
+        total_rate_interp_lower = np.zeros((self.nbins,))
+        total_rate_interp_upper = np.zeros((self.nbins,))
         for j in range(self.nbins):
-            total_rate_obs[j] = np.sum( self.rates[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
-            total_rate_obs_upper[j] = np.sum( self.rates_upper[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
-            total_rate_obs_lower[j] = np.sum( self.rates_lower[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
+            total_rate_interp[j] = np.sum( self.rates[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
+            total_rate_interp_upper[j] = np.sum( self.rates_upper[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
+            total_rate_interp_lower[j] = np.sum( self.rates_lower[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
+        total_rate_interp_lower[ total_rate_interp_lower < 0 ] = 0.0
         if cumulative:
-            outputs = (np.flip(np.flip(total_rate_obs).cumsum()),
-                       np.flip(np.flip(total_rate_obs_lower).cumsum()),
-                       np.flip(np.flip(total_rate_obs_upper).cumsum())
+            outputs = (np.flip(np.flip(total_rate_interp).cumsum()),
+                       np.flip(np.flip(total_rate_interp_lower).cumsum()),
+                       np.flip(np.flip(total_rate_interp_upper).cumsum())
                        )
         else:
-            outputs = (total_rate_obs, total_rate_obs_lower, total_rate_obs_upper)
+            outputs = (total_rate_interp, total_rate_interp_lower, total_rate_interp_upper)
         return outputs
 
 
@@ -173,6 +174,7 @@ class VSMRateConstructor():
                                                 - 10 ** ((self.a[idxs] + self.da[idxs]) - (self.b[idxs] - self.db[idxs]) * m2) )
             total_rate_model_lower[j] = np.sum(  10 ** ((self.a[idxs] - self.da[idxs]) - (self.b[idxs] + self.db[idxs]) * m1)
                                                  - 10 ** ((self.a[idxs] - self.da[idxs]) - (self.b[idxs] + self.db[idxs]) * m2) )
+        total_rate_model_lower[ total_rate_model_lower < 0 ] = 0.0
         if cumulative:
             outputs = (np.flip(np.flip(total_rate_model).cumsum()),
                        np.flip(np.flip(total_rate_model_lower).cumsum()),
