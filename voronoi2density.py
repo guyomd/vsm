@@ -549,15 +549,16 @@ class VoronoiSmoothingAlgorithm:
                                               col_titles,
                                               verbose=False)
                         self.write_matrix_CSV(outputdir,
-                                              f'gridded_rates{suffix}.txt',
-                                              result[2],
-                                              col_titles,
-                                              verbose=False)
-                        self.write_matrix_CSV(outputdir,
                                               f'gridded_densities{suffix}.txt',
                                               result[3],
                                               col_titles,
                                               verbose=False)
+                    # Always save gridded rates in CSV format to enable later use in compute_ab_values.py:
+                    self.write_matrix_CSV(outputdir,
+                                          f'gridded_rates{suffix}.txt',
+                                          result[2],
+                                          col_titles,
+                                          verbose=False)
             counts = bs_counts.mean(axis=0)
             counts_std = bs_counts.std(axis=0)
             rates = bs_rates.mean(axis=0)
