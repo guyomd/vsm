@@ -368,7 +368,13 @@ class VoronoiSmoothingAlgorithm:
 
         :return: numpy.ndarray, array of randomly perturbed duration values
         """
-        return np.array([rng.uniform(low=durs[i] - uncert['dur_unc'][i], high=durs[i] + uncert['dur_unc'][i]) for i in range(len(durs))])
+        if self.prms.stat_model_for_durations == 'uniform':
+            return np.array([rng.uniform(low=durs[i] - uncert['dur_unc'][i],
+                                         high=durs[i] + uncert['dur_unc'][i])
+                             for i in range(len(durs))])
+        elif self.prms.stat_model_for_durations == 'normal':
+            return np.array([rng.normal(loc=durs[i], scale=uncert['dur_unc'][i])
+                             for i in range(len(durs))])
 
 
     def build_regular_mesh(self, bounds):

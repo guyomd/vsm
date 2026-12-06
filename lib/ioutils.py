@@ -32,6 +32,7 @@ class ParameterSet():
         self.perturb_counts = True  # Activate/De-activate the (Poisson) random perturbation of earthquake counts
         self.perturb_durations = True # Activate/De-activate the (normal) random perturbation of durations
         self.b_value_for_correction_term = 0.0  # b-value used to correct the bias of perturbed magnitudes
+        self.stat_model_for_durations = "normal" # Define the statistical model for completeness durations: 'normal' or 'uniform'
         self.save_realizations = False
         self.nb_parallel_tasks = None
         self.subdivide_polygons = False  # Activate/De-activate Voronoi polygon sub-division into triangles using the germ as a common vertex
@@ -149,6 +150,11 @@ class ParameterSet():
 
                 elif items[0] == 'perturb_durations:':
                     self.perturb_durations = (items[1].strip().lower() == 'true')
+
+                elif items[0] == 'law_for_durations:':
+                    self.stat_model_for_durations = items[1]
+                    if self.stat_model_for_durations not in ['normal', 'uniform']:
+                        raise ValueError(f'ERROR: Authorized values for the distribution of durations are "normal" or "uniform" (not "{self.stat_model_for_durations}")')
 
                 elif items[0] == 'b_value_to_remove_bias_on_perturbed_magnitudes:':
                     self.b_value_for_correction_term = float(items[1])
