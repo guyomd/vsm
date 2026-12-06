@@ -59,6 +59,7 @@ class VSMRateConstructor():
             self.bounding_box = load_points(self.vsmdir / self.params.bounds_file)
         self.cell_areas_km2 = np.zeros((self.ncells,))
         self.cell_rates = np.zeros((self.ncells, self.nbins))
+        self.cell_counts = np.zeros((self.ncells, self.nbins))
         epic_mg = np.array(self.epic.geoms)
         tree = STRtree(epic_mg)
         for i in tqdm(range(self.ncells), desc='Load cell-wise information'):
@@ -70,9 +71,17 @@ class VSMRateConstructor():
             for j in range(self.nbins):
                 m1 = self.bins[j, 1]
                 m2 = self.bins[j, 2]
+                self.cell_counts[i, j] = np.sum(
+                    np.array([1 for k in ievts if (self.mags[k] >= m1) and (self.mags[k] < m2)]))
                 self.cell_rates[i, j] = np.sum(
                     np.array([1 / self.durs[k] for k in ievts if (self.mags[k] >= m1) and (self.mags[k] < m2)])
                 )
+        # Print event counts:
+        print(f'Q-C: bin-wise event counts:')
+        for j in range(self.nbins):
+            print(f'[{self.bins[j, 1]}; {self.bins[j, 2]}]: {self.cell_counts[:, j].sum()} events')
+        print(f'Total: {self.cell_counts.sum()} events')
+
 
     def from_catalogue(self, indices=None, cumulative=True):
         """
