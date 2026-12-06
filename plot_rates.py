@@ -257,14 +257,22 @@ def make_plot(mags, cat_rate=None, interp_rates=None, fmd_models=None, show_ab=F
         print(f'>> Saved figure in "{figname}"')
 
 
-def write_rates_in_csv_format(file_path: Path, mags, rate_mean, rate_low, rate_upp, label_prefix='Rate'):
+def write_rates_in_csv_format(file_path: Path, mags, rate_mean, rate_low=None, rate_upp=None, label_prefix='Rate'):
     """
     Write seismic rates in CSV, comma-separated, format
     """
     with open(file_path, 'w') as f:
+        variables = [mags, rate_mean]
+        labels = f"Mag_bin_left_edge; {label_prefix}"
+        if rate_low is not None:
+            variables.append(rate_low)
+            labels += f"; {label_prefix}_lower"
+        if rate_upp is not None:
+            variables.append(rate_upp)
+            labels += f"; {label_prefix}_upper"
         np.savetxt(file_path,
-                   np.stack([mags, rate_mean, rate_low, rate_upp], axis=1),
-                   header=f"Mag_bin_left_edge; {label_prefix}; {label_prefix}_lower; {label_prefix}_upper",
+                   np.stack(variables, axis=1),
+                   header=labels,
                    delimiter=';')
     print(f'>> Saved modelled rates in "{file_path}"')
 
