@@ -47,6 +47,9 @@ class ParameterSet():
         with open(filename, 'rt') as fp:
             lines = fp.readlines()
             for line in lines:
+                if line == '':
+                    # Skip empty lines:
+                    continue
                 items = line.strip().split(' ')  # Remove trailing "\n" and split w.r. to space character
                 if items[0] == 'file_for_epicenters:':
                     self.epicenters_file = items[1]
@@ -187,18 +190,27 @@ class ParameterSet():
         if self.nb_bootstrap_samples > 0:
             # Apply bootstrapping on selected components (magnitudes, locations, counts, durations):
             print(f'{filename}:: Apply bootstrapping to propagate catalogue uncertainties ({self.nb_bootstrap_samples} samples)')
+
             if self.perturb_magnitudes:
                 print(f'{filename}:: --> random sampling of magnitudes (normal distribution) ')
             else:
                 print(f'{filename}:: --> deactivated random sampling of magnitudes')
+
             if self.perturb_locations:
                 print(f'{filename}:: --> random sampling of epicentres (based on uncertainty ellipsoids)')
             else:
                 print(f'{filename}:: --> deactivated the random sampling of epicenters')
+
             if self.perturb_counts:
                 print(f'{filename}:: --> random sampling of earthquake occurrences (based on Poisson distribution)')
             else:
                 print(f'{filename}:: --> deactivated random sampling of earthquake occurrences')
+
+            if self.perturb_durations:
+                print(f'{filename}:: --> random sampling of completeness durations (based on {self.stat_model_for_durations} distribution)')
+            else:
+                print(f'{filename}:: --> deactivated random sampling of completeness durations')
+
             if self.save_realizations:
                 bsfilesdir = os.path.join(self.output_dir, 'bootstrap')
                 if not os.path.isdir(bsfilesdir):
