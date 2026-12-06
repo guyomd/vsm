@@ -367,23 +367,26 @@ if __name__ == "__main__":
 
         ### Eventually, output rates in CSV format:
         if args.write_rates:
-            if len(figures_label[k]) > 0:
-                obsrate_path = constr.vsmdir / f"observed_rates_{figures_label[k]}.csv"
-            else:
-                obsrate_path = constr.vsmdir / "observed_rates.csv"
-            write_rates_in_csv_format(obsrate_path, mags, cat_rate, None, None, 'Obs_rate')
+            if args.no_obs is False:
+                if len(figures_label[k]) > 0:
+                    obsrate_path = constr.vsmdir / f"observed_rates_{figures_label[k]}.csv"
+                else:
+                    obsrate_path = constr.vsmdir / "observed_rates.csv"
+                write_rates_in_csv_format(obsrate_path, mags, cat_rate, None, None, 'Obs_rate')
 
-            if len(figures_label[k]) > 0:
-                intrate_path = constr.vsmdir / f"interpolated_rates_{figures_label[k]}.csv"
-            else:
-                intrate_path = constr.vsmdir / "interpolated_rates.csv"
-            write_rates_in_csv_format(intrate_path, mags, interp_rate, interp_rate_low, interp_rate_upp, 'Interp_rate')
+            if args.no_interp is False:
+                if len(figures_label[k]) > 0:
+                    intrate_path = constr.vsmdir / f"interpolated_rates_{figures_label[k]}.csv"
+                else:
+                    intrate_path = constr.vsmdir / "interpolated_rates.csv"
+                write_rates_in_csv_format(intrate_path, mags, interp_rates[0], interp_rates[1], interp_rates[2], 'Interp_rate')
 
-            if len(figures_label[k]) > 0:
-                modrate_path = constr.vsmdir / f"modelled_rates_{figures_label[k]}.csv"
-            else:
-                modrate_path = constr.vsmdir / "modelled_rates.csv"
-            write_rates_in_csv_format(modrate_path, mags, fmd_model, fmd_model_low, fmd_model_upp, 'Model_rate')
+            if args.no_model is False:
+                if len(figures_label[k]) > 0:
+                    modrate_path = constr.vsmdir / f"modelled_rates_{figures_label[k]}.csv"
+                else:
+                    modrate_path = constr.vsmdir / "modelled_rates.csv"
+                write_rates_in_csv_format(modrate_path, mags, fmd_models[0], fmd_models[1], fmd_models[2], 'Model_rate')
 
 
 
