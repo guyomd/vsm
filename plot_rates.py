@@ -371,7 +371,7 @@ if __name__ == "__main__":
                 obsrate_path = constr.vsmdir / f"observed_rates_{figures_label[k]}.csv"
             else:
                 obsrate_path = constr.vsmdir / "observed_rates.csv"
-            write_rates_in_csv_format(obsrate_path, mags, cat_rate, cat_rate_low, cat_rate_upp, 'Obs_rate')
+            write_rates_in_csv_format(obsrate_path, mags, cat_rate, None, None, 'Obs_rate')
 
             if len(figures_label[k]) > 0:
                 intrate_path = constr.vsmdir / f"interpolated_rates_{figures_label[k]}.csv"
