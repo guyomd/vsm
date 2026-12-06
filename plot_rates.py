@@ -238,7 +238,7 @@ def make_plot(mags, cat_rate=None, interp_rates=None, fmd_models=None, show_ab=F
                        projection='M3c'):
             fig.coast(
                 land="gray",
-                borders=1,
+                borders='1/0.1p,dimgray,dotted',
                 resolution="i",
                 water="white")
             for pol in mpoly.geoms:
