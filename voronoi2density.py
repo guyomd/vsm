@@ -128,7 +128,6 @@ class VoronoiSmoothingAlgorithm:
                                           cells,
                                           cell_densities_km2[:, col_index],
                                           verbose=verbose)
-            col_index += 1
         return bs_index, counts, rates, cell_densities_km2, col_titles
 
     def density_grid_for_single_bin(self, magbin, mp_epic_m, mags, durations, evt_weights, bounds_m, cells_m,
@@ -210,7 +209,7 @@ class VoronoiSmoothingAlgorithm:
                                       in_epsg=self.prms.internal_epsg,
                                       out_epsg=self.prms.input_epsg)
 
-        # Compute earthquake cuonts, rates and spatio-temporal densities in each cell
+        # Compute earthquake counts, rates and spatio-temporal densities in each cell
         # NB: Spatio-temporal densities expressed in units of 1/(time_unit.km^2):
         counts, rates, cell_densities_km2 = eqcounts_per_cell(cells_m,
                                                       vor_diagram_m,
