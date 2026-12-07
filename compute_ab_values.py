@@ -361,10 +361,8 @@ if __name__ == "__main__":
     estim.durmax = durmax
     pols, _ = load_polygons(os.path.join(prms.output_dir, 'rates_bin_1.txt'))
     pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
-    polareas = np.array([pol.area * (prms.epsg_scaling2km ** 2) for pol in pols_m.geoms])  # in km^2
     # Define coefficient to express densities per km^2:
-    area_scaling = 1 / prms.density_scaling_factor
-    estim.areas = polareas
+    estim.areas = np.array([pol.area * (prms.epsg_scaling2km ** 2) for pol in pols_m.geoms])  # in km^2
 
     # Loop over all 'gridded_rates*.txt' files:
     first_pass = True
@@ -374,9 +372,7 @@ if __name__ == "__main__":
         suffix4csv = os.path.basename(inputfile).replace('gridded_rates','').replace('.txt','')
 
         # NB: Calling next function will affect a value to estim.ncells (used in "if first_pass" condition)
-        estim.load_rates(inputfile,
-                         scaling_factor=area_scaling,
-                         rescale_to_polygons_areas=polareas)
+        estim.load_rates(inputfile)
         if first_pass:
             first_pass = False
             if args.uncertainty:
