@@ -68,8 +68,9 @@ class VoronoiSmoothingAlgorithm:
         col_titles = ['lon', 'lat']
         col_index = 2
         pbar_linepos = 2 + np.mod(bs_index - 1, self.prms.nb_parallel_tasks)
-        for magbin in tqdm(magbins, desc="Loop on bins", position=pbar_linepos, leave=False):
+        for k, magbin in enumerate(tqdm(magbins, desc="Loop on bins", position=pbar_linepos, leave=False)):
             bin_index = int(magbin[0])  # The magnitude-bin "id" field is given in column 0
+            col_index = 2 + k  # Column of the k-th bin, independent of empty bins
             col_titles.append(f'bin_{bin_index:d}')
             outputs = self.density_grid_for_single_bin(magbin,
                                                        mp_epic_m,
@@ -80,6 +81,9 @@ class VoronoiSmoothingAlgorithm:
                                                        cells_m,
                                                        bootstrap=is_catalogue_bootstrapped)
             if outputs is None:
+                counts[:, col_index] = 0.0
+                rates[:, col_index] = 0.0
+                cell_densities_km2[:, col_index] = 0.0
                 continue  # When no event in current bin
             else:
                 counts[:, col_index] = outputs[0]
