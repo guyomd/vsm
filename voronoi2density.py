@@ -172,16 +172,26 @@ class VoronoiSmoothingAlgorithm:
             return None
 
         # Compute clipped Voronoi diagram using the internal CRS:
-        vor_diagram_m, weights = clipped_voronoi_diagram(mp_epic_bin,
-                                                         w_bin,
-                                                         bounds_m,
+        vor_diagram_m, weights = clipped_voronoi_diagram(mp_epic_bin, w_bin, bounds_m,
                                                          verbose=self.prms.is_verbose)
+        # Rate weights (weight / duration) undergo the same clipping (and subdivision) as the weights, so that
+        # each clipped polygon keeps the completeness duration of its own germ (event of the current bin):
+        _, rate_weights = clipped_voronoi_diagram(mp_epic_bin,
+                                                  w_bin / d_bin,
+                                                  bounds_m,
+                                                  verbose=self.prms.is_verbose)
 
         # If requested, sub-divide Voronoi cells in triangles:
         # TODO: implement another sub-division scheme (concentric)
         if self.prms.subdivide_polygons:
             germs = reorder_germs(vor_diagram_m, mp_epic_bin)
+            _, rate_weights = subdivide_voronoi_cells(vor_diagram_m, rate_weights, germs)  # Must apply on non-subdivided vor_diagram_m
             vor_diagram_m, weights = subdivide_voronoi_cells(vor_diagram_m, weights, germs)
+
+        # Completeness duration associated with each polygon (same order as VOR_DIAGRAM_M and WEIGHTS):
+        poly_durations = np.divide(weights, rate_weights,
+                                   out = np.full_like(weights, np.inf, dtype=float),
+                                   where = (rate_weights > 0))
 
         # Compute polygon density per km2:
         vor_densities_km2 = eqdensity_per_polygon(vor_diagram_m,
@@ -200,7 +210,7 @@ class VoronoiSmoothingAlgorithm:
         # NB: Spatio-temporal densities expressed in units of 1/(time_unit.km^2):
         counts, rates, cell_densities_km2 = eqcounts_per_cell(cells_m,
                                                       vor_diagram_m,
-                                                      durations,
+                                                      poly_durations,
                                                       weights,
                                                       scaling2unit=self.prms.epsg_scaling2km)
 
@@ -452,7 +462,6 @@ class VoronoiSmoothingAlgorithm:
     def run(self):
         # Load input data:
         mp_epic, mp_epic_m, durs, mags, weights, uncert, bounds, bounds_m, magbins = self.load_input_data()
-
         # Build mesh (regular for zoneless, or polygons for area-sources):
         if self.prms.mesh_type == 'regular':
             if self.prms.mesh_step_unit == "km":
