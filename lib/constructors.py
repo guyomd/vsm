@@ -76,12 +76,6 @@ class VSMRateConstructor():
                 self.cell_rates[i, j] = np.sum(
                     np.array([1 / self.durs[k] for k in ievts if (self.mags[k] >= m1) and (self.mags[k] < m2)])
                 )
-        # Print event counts:
-        print(f'Q-C: bin-wise event counts:')
-        for j in range(self.nbins):
-            print(f'[{self.bins[j, 1]}; {self.bins[j, 2]}]: {self.cell_counts[:, j].sum()} events')
-        print(f'Total: {self.cell_counts.sum()} events')
-
 
     def from_catalogue(self, indices=None, cumulative=True):
         """
