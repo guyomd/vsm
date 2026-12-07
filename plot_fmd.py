@@ -81,8 +81,12 @@ if __name__ == "__main__":
     # --> Rescale counts/densities at individual cell areas:
     pols, _ = load_polygons(os.path.join(prms.output_dir, 'rates_bin_1.txt'))
     pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
+    """
     polareas = np.array([pol.area * (prms.epsg_scaling2km ** 2) for pol in pols_m.geoms])  # in km^2
     area_scaling = 1 / prms.density_scaling_factor
+    """
+    polareas = None
+    area_scaling = 1.0
     estim.load_rates(inputfile,
                      scaling_factor=area_scaling,
                      rescale_to_polygons_areas=polareas)

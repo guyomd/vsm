@@ -53,7 +53,7 @@ class TruncatedGRestimator():
         Load spatio-temporal densities and counts from input file and eventually apply scaling to density values
 
         :param filename, str: path to the density file
-        :poram scaling_factor, float: constant multiplicative scaling value applied to loaded densities values
+        :poram scaling_factor, float: constant multiplicative scaling value applied to loaded rates, or densities, values
         :param rescale_to_polygons_areas, None or numpy.ndarray, if not None, cell-wise multiplicative density scaling factor
         """
         self.file_rates = filename

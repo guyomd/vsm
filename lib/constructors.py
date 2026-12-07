@@ -58,7 +58,7 @@ class VSMRateConstructor():
         else:
             self.bounding_box = load_points(self.vsmdir / self.params.bounds_file)
         self.cell_areas_km2 = np.zeros((self.ncells,))
-        self.cell_rates = np.zeros((self.ncells, self.nbins))
+        self.cell_rates = np.zeros((self.ncells, self.nbins))  # Cell rates expressed per polygon area
         self.cell_counts = np.zeros((self.ncells, self.nbins))
         epic_mg = np.array(self.epic.geoms)
         tree = STRtree(epic_mg)
@@ -96,7 +96,7 @@ class VSMRateConstructor():
         idxs = indices
         total_catalog_rates = np.zeros((self.nbins,))
         for j in range(self.nbins):
-            total_catalog_rates[j] = np.sum( self.cell_rates[idxs, j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
+            total_catalog_rates[j] = np.sum( self.cell_rates[idxs, j] )
         if cumulative:
             outputs = np.flip(np.flip(total_catalog_rates).cumsum())
         else:
@@ -129,9 +129,9 @@ class VSMRateConstructor():
         total_rate_interp_lower = np.zeros((self.nbins,))
         total_rate_interp_upper = np.zeros((self.nbins,))
         for j in range(self.nbins):
-            total_rate_interp[j] = np.sum( self.rates[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
-            total_rate_interp_upper[j] = np.sum( self.rates_upper[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
-            total_rate_interp_lower[j] = np.sum( self.rates_lower[idxs, 2 + j] / self.params.density_scaling_factor * self.cell_areas_km2[idxs] )
+            total_rate_interp[j] = np.sum( self.rates[idxs, 2 + j] )  # Cell rates already expressed for polygon areas
+            total_rate_interp_upper[j] = np.sum( self.rates_upper[idxs, 2 + j] )
+            total_rate_interp_lower[j] = np.sum( self.rates_lower[idxs, 2 + j] )
         total_rate_interp_lower[ total_rate_interp_lower < 0 ] = 0.0
         if cumulative:
             outputs = (np.flip(np.flip(total_rate_interp).cumsum()),
