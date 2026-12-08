@@ -182,7 +182,15 @@ if __name__ == "__main__":
         if args.scale_to_polygon_area and isinstance(args.scale_to_reference_area, float):
             raise ValueError('Cannot set both options "-s" and "-S" at the same time.')
 
-        if args.scale_to_polygon_area and (args.scale_to_reference_area is None):
+        if ('_rates' in inputfile) or ('_counts' in inputfile) and args.scale_to_polygon_area:
+            # Scaling not needed because "_rates" are expressed per cell area:
+            do_scale_to_polygon_area = False
+        else:
+            # Scaling to polygon needed because other files contain "_densities" in 1/(time * km^2) units:
+            do_scale_to_polygon_area = args.scale_to_polygon_area
+
+
+        if do_scale_to_polygon_area and (args.scale_to_reference_area is None):
             print('>> Divide Z-values by individual polygons areas')
             pols, zvalues = load_polygons(inputfile)
             pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
@@ -192,7 +200,7 @@ if __name__ == "__main__":
             change_zvalue_in_polygon_file(inputfile, tmpfiles[-1], zvalues)
             inputfile = tmpfiles[-1]
 
-        elif isinstance(args.scale_to_reference_area, float) and (not args.scale_to_polygon_area):
+        elif isinstance(args.scale_to_reference_area, float) and (not do_scale_to_polygon_area):
             ref_area = args.scale_to_reference_area
             print(f'>> Scale Z-values to reference area of {ref_area} km^2')
             pols, zvalues = load_polygons(inputfile)

@@ -109,22 +109,22 @@ class VoronoiSmoothingAlgorithm:
 
                 # Write output files in GMT format:
                 self.write_output_for_GMT(outputdir,
-                                          f"counts_bin_{bin_index}{suffix}.txt",
+                                          f"counts_per_cell_bin_{bin_index}{suffix}.txt",
                                           cells,
                                           counts[:, col_index],
                                           verbose=verbose)
                 self.write_output_for_GMT(outputdir,
-                                          f"rates_bin_{bin_index}{suffix}.txt",
+                                          f"rates_per_cell_bin_{bin_index}{suffix}.txt",
                                           cells,
                                           rates[:, col_index],
                                           verbose=verbose)
                 self.write_output_for_GMT(outputdir,
-                                          f"polygons_bin_{bin_index}{suffix}.txt",
+                                          f"cells_bin_{bin_index}{suffix}.txt",
                                           vor_diag,
                                           vor_densities_km2,
                                           verbose=verbose)
                 self.write_output_for_GMT(outputdir,
-                                          f"density_bin_{bin_index}{suffix}.txt",
+                                          f"density_per_time_and_km2_bin_{bin_index}{suffix}.txt",
                                           cells,
                                           cell_densities_km2[:, col_index],
                                           verbose=verbose)
@@ -479,11 +479,11 @@ class VoronoiSmoothingAlgorithm:
 
         nbins = magbins.shape[0]
         ncells = centroids.shape[0]
-        counts = np.zeros((ncells, nbins + 2))
+        counts = np.zeros((ncells, nbins + 2))  # Counts per cell
         counts[:, 0:2] = centroids
-        rates = np.zeros((ncells, nbins + 2))
+        rates = np.zeros((ncells, nbins + 2))   # Event rate per cell (i.e. scaled to each cell area)
         rates[:, 0:2] = centroids
-        cell_densities_km2 = np.zeros((ncells, nbins + 2))
+        cell_densities_km2 = np.zeros((ncells, nbins + 2))  # Event spatio-temporal density for each cell (in 1 / (time unit * km^2) units)
         cell_densities_km2[:, 0:2] = centroids
         outputdir = self.prms.output_dir
         suffix = ''
@@ -562,18 +562,18 @@ class VoronoiSmoothingAlgorithm:
                         print('\n')  # for pretty display purposes...
                         # Write matrices of counts, rates and spatio-temporal densities, per time_unit * km^2, for all bins:
                         self.write_matrix_CSV(outputdir,
-                                              f'gridded_counts{suffix}.txt',
+                                              f'gridded_counts_per_cell{suffix}.txt',
                                               result[1],
                                               col_titles,
                                               verbose=False)
                         self.write_matrix_CSV(outputdir,
-                                              f'gridded_densities{suffix}.txt',
+                                              f'gridded_densities_per_time_and_km2{suffix}.txt',
                                               result[3],
                                               col_titles,
                                               verbose=False)
                     # Always save gridded rates in CSV format to enable later use in compute_ab_values.py:
                     self.write_matrix_CSV(outputdir,
-                                          f'gridded_rates{suffix}.txt',
+                                          f'gridded_rates_per_cell{suffix}.txt',
                                           result[2],
                                           col_titles,
                                           verbose=False)
@@ -586,62 +586,62 @@ class VoronoiSmoothingAlgorithm:
 
             # Write ASCII files for std deviations of counts/rates/densities:
             self.write_matrix_CSV(self.prms.output_dir,
-                                  f'gridded_counts_std.txt',
+                                  f'gridded_counts_per_cell_std.txt',
                                   counts_std,
                                   col_titles)
             self.write_matrix_CSV(self.prms.output_dir,
-                                  f'gridded_rates_std.txt',
+                                  f'gridded_rates_per_cell_std.txt',
                                   rates_std,
                                   col_titles)
             self.write_matrix_CSV(self.prms.output_dir,
-                                  f'gridded_densities_std.txt',
+                                  f'gridded_densities_per_time_and_km2_std.txt',
                                   cell_densities_std,
                                   col_titles)
 
             # Write ASCII files for GMT for bin-wise average and std counts/densities:
             for bin_index in range(nbins):
                 self.write_output_for_GMT(self.prms.output_dir,
-                                          f"counts_bin_{bin_index + 1}.txt",
+                                          f"counts_per_cell_bin_{bin_index + 1}.txt",
                                           cells,
                                           counts[:, bin_index + 2],
                                           verbose=True)
                 self.write_output_for_GMT(self.prms.output_dir,
-                                          f"counts_std_bin_{bin_index + 1}.txt",
+                                          f"counts_per_cell_std_bin_{bin_index + 1}.txt",
                                           cells,
                                           counts_std[:, bin_index + 2],
                                           verbose=True)
                 self.write_output_for_GMT(self.prms.output_dir,
-                                          f"rates_bin_{bin_index + 1}.txt",
+                                          f"rates_per_cell_bin_{bin_index + 1}.txt",
                                           cells,
                                           rates[:, bin_index + 2],
                                           verbose=True)
                 self.write_output_for_GMT(self.prms.output_dir,
-                                          f"rates_std_bin_{bin_index + 1}.txt",
+                                          f"rates_per_cell_std_bin_{bin_index + 1}.txt",
                                           cells,
                                           rates_std[:, bin_index + 2],
                                           verbose=True)
                 self.write_output_for_GMT(self.prms.output_dir,
-                                          f"density_bin_{bin_index + 1}.txt",
+                                          f"density_per_time_and_km2_bin_{bin_index + 1}.txt",
                                           cells,
                                           cell_densities_km2[:, bin_index + 2],
                                           verbose=True)
                 self.write_output_for_GMT(self.prms.output_dir,
-                                          f"density_std_bin_{bin_index + 1}.txt",
+                                          f"density_per_time_and_km2_std_bin_{bin_index + 1}.txt",
                                           cells,
                                           cell_densities_std[:, bin_index + 2],
                                           verbose=True)
 
         # Return average counts/densities:
         self.write_matrix_CSV(self.prms.output_dir,
-                              f'gridded_counts.txt',
+                              f'gridded_counts_per_cell.txt',
                               counts,
                               col_titles)
         self.write_matrix_CSV(self.prms.output_dir,
-                              f'gridded_rates.txt',
+                              f'gridded_rates_per_cell.txt',
                               rates,
                               col_titles)
         self.write_matrix_CSV(self.prms.output_dir,
-                              f'gridded_densities.txt',
+                              f'gridded_densities_per_time_km2.txt',
                               cell_densities_km2,
                               col_titles)
         return counts, rates, cell_densities_km2

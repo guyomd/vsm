@@ -353,13 +353,13 @@ if __name__ == "__main__":
         filelist = glob.glob(os.path.join(prms.output_dir, 'bootstrap', 'gridded_rates_bs_*.txt'))
     else:
         outputdir = prms.output_dir
-        filelist = [os.path.join(prms.output_dir, 'gridded_rates.txt')]
+        filelist = [os.path.join(prms.output_dir, 'gridded_rates_per_cell.txt')]
 
     estim = TruncatedGRestimator()
     estim.mmin = args.mmin
     estim.mmax = args.mmax
     estim.durmax = durmax
-    pols, _ = load_polygons(os.path.join(prms.output_dir, 'rates_bin_1.txt'))
+    pols, _ = load_polygons(os.path.join(prms.output_dir, 'rates_per_cell_bin_1.txt'))
     pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
     # Define coefficient to express densities per km^2:
     estim.areas = np.array([pol.area * (prms.epsg_scaling2km ** 2) for pol in pols_m.geoms])  # in km^2
@@ -369,7 +369,7 @@ if __name__ == "__main__":
     for inputfile in filelist:
         print(f'\n### PROCESSING FILE {inputfile}...')
         # Exctract '_bs_XX' or '' file suffixes:
-        suffix4csv = os.path.basename(inputfile).replace('gridded_rates','').replace('.txt','')
+        suffix4csv = os.path.basename(inputfile).replace('gridded_rates_per_cell','').replace('.txt','')
 
         # NB: Calling next function will affect a value to estim.ncells (used in "if first_pass" condition)
         estim.load_rates(inputfile)

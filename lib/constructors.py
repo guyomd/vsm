@@ -36,7 +36,7 @@ class VSMRateConstructor():
         self.bins = load_bins(self.vsmdir / self.params.bins_file)  # Each element is a 4-element list
         # Load rates and coordinates for all cells (will then be decimated if cell indices specified):
         self.rates, self.ncells, self.nbins, _ = load_grid(
-            self.resultsdir / 'gridded_rates.txt',
+            self.resultsdir / 'gridded_rates_per_cell.txt',
             scaling_factor=1.0)
         self.lons = self.rates[:, 0]
         self.lats = self.rates[:, 1]
@@ -106,7 +106,7 @@ class VSMRateConstructor():
         :param cumulative, bool: If True compute reverse cumulative FMD, otherwise incremental FMD
         """
         if bootstrap:
-            rates_std_file = self.resultsdir / 'gridded_rates_std.txt'
+            rates_std_file = self.resultsdir / 'gridded_rates_per_cell_std.txt'
             try:
                 self.std_rates = load_grid(rates_std_file,
                                            scaling_factor=1.0)[0]
