@@ -34,6 +34,7 @@ class ParameterSet():
         self.b_value_for_correction_term = 0.0  # b-value used to correct the bias of perturbed magnitudes
         self.stat_model_for_durations = "normal" # Define the statistical model for completeness durations: 'normal' or 'uniform'
         self.save_realizations = False
+        self.print_optional_outputs = ['counts', 'densities', 'cells', 'catalogues']  # By default, print all outputs
         self.nb_parallel_tasks = None
         self.subdivide_polygons = False  # Activate/De-activate Voronoi polygon sub-division into triangles using the germ as a common vertex
     
@@ -167,6 +168,22 @@ class ParameterSet():
                     self.save_realizations = (items[1].strip().lower() == 'true')
                     if self.save_realizations :
                         print(f'{filename}:: Save results associated with every boostrap sample')
+
+                elif items[0] == 'print_optional_outputs:':
+                    all_outputs = ['counts', 'densities', 'cells', 'polygons', 'catalogues']
+                    if items[1].strip().lower() == 'true':
+                        self.print_optional_outputs = all_outputs
+                    elif items[1].strip().lower() == 'false':
+                        self.print_optional_outputs = []
+                    else:
+                        inline_outputs = [item.strip().lower() for item in items[1:]]
+                        self.print_optional_outputs = []
+                        for output in inline_outputs:
+                            if output in all_outputs:
+                                self.print_optional_outputs.append(output)
+                            else:
+                                raise ValueError(f'ERROR: Authorized value for optional outputs "{output}"')
+                    print(f'{filename}:: Write output files for these optional quantities: {self.print_optional_outputs}')
 
                 elif items[0] == 'nb_parallel_tasks:':
                     self.nb_parallel_tasks = int(items[1])
