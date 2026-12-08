@@ -282,7 +282,7 @@ class TruncatedGRestimator():
         Save results into GMT ASCII polygon files
         """
         template_cell_file = os.path.join(directory, 
-                                          f'rates_bin_{self.bins["id"][0]}.txt')
+                                          f'rates_per_cell_bin_{self.bins["id"][0]}.txt')
         self.file_GMT_a = os.path.join(directory, f'a_cells{suffix}.txt')
         change_zvalue_in_polygon_file(template_cell_file, self.file_GMT_a, self.grt_params[:, 2])
         self.file_GMT_b = os.path.join(directory, f'b_cells{suffix}.txt')
@@ -350,7 +350,7 @@ if __name__ == "__main__":
     if args.uncertainty:
         assert prms.save_realizations is True
         outputdir = os.path.join(prms.output_dir, 'bootstrap')
-        filelist = glob.glob(os.path.join(prms.output_dir, 'bootstrap', 'gridded_rates_bs_*.txt'))
+        filelist = glob.glob(os.path.join(prms.output_dir, 'bootstrap', 'gridded_rates_per_cell_bs_*.txt'))
     else:
         outputdir = prms.output_dir
         filelist = [os.path.join(prms.output_dir, 'gridded_rates_per_cell.txt')]

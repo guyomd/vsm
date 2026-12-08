@@ -652,7 +652,7 @@ class VoronoiSmoothingAlgorithm:
                               col_titles)
         if 'densities' in self.prms.print_optional_outputs:
             self.write_matrix_CSV(self.prms.output_dir,
-                                  f'gridded_densities_per_time_km2.txt',
+                                  f'gridded_densities_per_time_and_km2.txt',
                                   cell_densities_km2,
                                   col_titles)
         return counts, rates, cell_densities_km2

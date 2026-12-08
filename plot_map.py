@@ -182,8 +182,9 @@ if __name__ == "__main__":
         if args.scale_to_polygon_area and isinstance(args.scale_to_reference_area, float):
             raise ValueError('Cannot set both options "-s" and "-S" at the same time.')
 
-        if ('_rates' in inputfile) or ('_counts' in inputfile) and args.scale_to_polygon_area:
+        if (('rates' in inputfile) or ('counts' in inputfile) or ('a_cells')) and args.scale_to_polygon_area:
             # Scaling not needed because "_rates" are expressed per cell area:
+            print(f'>> Warning! Values already scaled to polygon areas for "{inputfile}".')
             do_scale_to_polygon_area = False
         else:
             # Scaling to polygon needed because other files contain "_densities" in 1/(time * km^2) units:

@@ -26,7 +26,7 @@ if __name__ == "__main__":
     prms.load_settings(args.configfile)
 
     # Load counts:
-    counts_file = os.path.join(prms.output_dir, 'gridded_counts.txt')
+    counts_file = os.path.join(prms.output_dir, 'gridded_counts_per_cell.txt')
     counts, ncells, nbins, bin_ids = load_grid(counts_file, scaling_factor=1.0)
 
     # Load magnitude bins and keep only those mentionned in gridded counts:

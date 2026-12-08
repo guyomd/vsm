@@ -2,6 +2,7 @@
 I/O MANAGEMENT ROUTINES FOR ZONELESS_VORONOI.PY
 """
 import os
+import re
 import numpy as np
 from shapely import GeometryCollection, Point, MultiPoint, prepare, Polygon, MultiPolygon
 
@@ -171,18 +172,18 @@ class ParameterSet():
 
                 elif items[0] == 'print_optional_outputs:':
                     all_outputs = ['counts', 'densities', 'cells', 'polygons', 'catalogues']
-                    if items[1].strip().lower() == 'true':
+                    # Values separated by spaces, commas or semicolons (any combination, any number):
+                    values = [v.lower() for v in re.split(r'[\s,;]+', line.split(':', 1)[1].strip()) if v]
+                    if values == ['true']:
                         self.print_optional_outputs = all_outputs
-                    elif items[1].strip().lower() == 'false':
+                    elif values in (['false'], []):
                         self.print_optional_outputs = []
                     else:
-                        inline_outputs = [item.strip().lower() for item in items[1:]]
-                        self.print_optional_outputs = []
-                        for output in inline_outputs:
-                            if output in all_outputs:
-                                self.print_optional_outputs.append(output)
-                            else:
-                                raise ValueError(f'ERROR: Authorized value for optional outputs "{output}"')
+                        unknown = [v for v in values if v not in all_outputs]
+                        if unknown:
+                            raise ValueError(f'{filename}:: Unknown optional output(s) {unknown}. ' +
+                                             f'Authorized values: {all_outputs}, True or False')
+                        self.print_optional_outputs = values
                     print(f'{filename}:: Write output files for these optional quantities: {self.print_optional_outputs}')
 
                 elif items[0] == 'nb_parallel_tasks:':
