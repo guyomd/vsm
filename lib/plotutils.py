@@ -163,7 +163,8 @@ def map_polygons(polygons_file: str,
     
 
 def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_or_polygon: Point,
-             a=None, b=None, da=None, modelmc=None, show_inset=False, mmax=None, savefig=True, showgrid=True):
+                  a=None, b=None, da=None, db=None, modelmc=None, show_inset=False, mmax=None, savefig=True, showgrid=True,
+                  show_incr=True):
     """
     Plot the magnitude-frequency distribution for a single pixel of the zoneless model.
 
@@ -175,6 +176,7 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
     :param a, b: float, optional, provide Gutenberg-Richter parameters to superimpose a model on observations.
         Specify a and b values, implies to set "normalized_rates" as True.
     :param da: float, uncertainty on parameter a
+    :param db: float, uncertainty on parameter b
     :param modelmc: float, completeness threshold used to estimate (a,b) values. If not None, FMD model
         will be truncated from MODELMC to max(MAXMAGS)
     :param show_inset: bool, specify whether to plot current polygon location in inset, or not.
@@ -182,6 +184,7 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
         at which value to truncate. 
     :param savefig: optional, boolean or str, Specify whether to save plot as figure (if True or str). If str 
         then use it as output figure name (Default: "mfd.png")
+    :param show_incr: optional, bool, Indicate to show, or not, the incremental FMD in addition to the cummulative FMD.
     
     :returns None
     """
@@ -201,16 +204,16 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
     imax = np.where(igt0)[0][np.argmin(cumulative[igt0])]
 
     if draw_model:
-        if da:
-            print(f'a = {a} +/- {da}  b = {b}')
+        if (da is not None) and (db is not None):
+            print(f'a = {a} +/- {da}  b = {b} +/- {db}')
         else:
             print(f'a = {a}   b = {b}')
         dm = maxmags[0] - minmags[0]
         # Compute theoretical FMD at central values :
         model = cumulative_fmd(minmags + dm / 2, a, b, dm=dm, mmax=mmax)
-        if da:
-            model_lower = cumulative_fmd(minmags + dm / 2, a - da, b, dm=dm, mmax=mmax)
-            model_upper = cumulative_fmd(minmags + dm / 2, a + da, b, dm=dm, mmax=mmax)
+        if (da is not None) and (db is not None):
+            model_lower = cumulative_fmd(minmags + dm / 2, a - da, b + db, dm=dm, mmax=mmax)
+            model_upper = cumulative_fmd(minmags + dm / 2, a + da, b - db, dm=dm, mmax=mmax)
 
     bounds = [np.floor(minmags.min()) - 1,
               np.ceil(maxmags.max()) + 1,
@@ -225,11 +228,11 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
 
     if showgrid:
         plot_frame = ['xag+lMagnitude', 
-                      'ya1f3g3+lAnnual rate of exceedance',
+                      'ya1f3g3+lAnnual rate of occurrence',
                       f'WSne']
     else:
         plot_frame = ['xa+lMagnitude', 
-                      'ya1f3+lAnnual rate of exceedance',
+                      'ya1f3+lAnnual rate of occurrence',
                       f'WSne']
 
     filename = "mfd.png"
@@ -241,7 +244,8 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
     fig.basemap(projection="X10c/10cl",   # Linear-Log projection
                 region=bounds, 
                 frame=plot_frame)
-    fig.plot(x=minmags, y=incremental, style=f'c6p', pen='red', label='incremental')  # Incremental FMD
+    if show_incr:
+        fig.plot(x=minmags, y=incremental, style=f'c6p', pen='red', label='incremental')  # Incremental FMD
     fig.plot(x=minmags, y=cumulative, style=f'c8p', fill='red', label='cumulative')  # Cumulative FMD
     if draw_model:
         if da:
@@ -276,6 +280,14 @@ def fmd_histogram(minmags, maxmags, rates, bounding_polygon: Polygon, centroid_o
                          close=True,
                          pen="0.2p,black,solid",
                          fill="red")
+            elif isinstance(centroid_or_polygon, MultiPolygon):
+                for pol in centroid_or_polygon.geoms:
+                    xx, yy = pol.exterior.coords.xy
+                    fig.plot(x=xx,
+                             y=yy,
+                             close=True,
+                             pen="0.2p,black,solid",
+                             fill="red")
 
     if savefig:
         fig.savefig(filename)

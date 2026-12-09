@@ -50,8 +50,7 @@ class SeismicityRateMap():
                                  in_epsg=self.prms.input_epsg,
                                  out_epsg=self.prms.internal_epsg)
         cell_area = cell_m.area * (self.prms.epsg_scaling2km ** 2)  # Convert to km^2
-        scaling_factor = cell_area / self.prms.density_scaling_factor
-        rate_ge_mmin = 10 ** (a - b * self.mmin) * scaling_factor
+        rate_ge_mmin = 10 ** (a - b * self.mmin)
         return rate_ge_mmin, cell_area
 
     def build(self, ab_file):
@@ -293,7 +292,7 @@ if __name__ == "__main__":
     # Load parameters:
     prms = ParameterSet()
     prms.load_settings(args.configfile)
-    ab_file = os.path.join(prms.output_dir, 'ab_values.txt')
+    ab_file = os.path.join(prms.output_dir, 'ab_values.txt')  # a,b values per cell area
 
     if args.mmin is None:
         # Define the minimum magnitude from the smallest bin:

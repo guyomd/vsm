@@ -34,6 +34,10 @@ if __name__ == "__main__":
                         help="Show grid", 
                         action="store_true")
 
+    parser.add_argument("-i", "--show-incremental-fmd",
+                        help="Show incremental FMD (i.e., otherwise, shows only cumulative)",
+                        action="store_true")
+
     parser.add_argument('-o', '--output-directory',
                         help="Output directory for figures",
                         default=None)
@@ -43,10 +47,8 @@ if __name__ == "__main__":
                         action='store_true')
 
     parser.add_argument("-u", "--use-bootstrap-results",
-                        help="Read a- and b-values from the mixture distribution or from bootstrapped results",
-                        nargs=1,
-                        default=None,
-                        choices=['mixture', 'bootstrap'])
+                        help="Read a- and b-values from bootstrapped results",
+                        action='store_true')
 
     args = parser.parse_args()
     
@@ -73,31 +75,27 @@ if __name__ == "__main__":
 
            
     # Load seismicity rates and truncated G-R parameters:
-    inputfile = os.path.join(prms.output_dir, 'gridded_densities.txt')
-    print(f'>> INPUT: Load densities from file {inputfile}')
+    inputfile = os.path.join(prms.output_dir, 'gridded_rates_per_cell.txt')
+    print(f'>> INPUT: Load rates from file {inputfile}')
     estim = TruncatedGRestimator()
     # --> Rescale counts/densities at individual cell areas:
-    pols, _ = load_polygons(os.path.join(prms.output_dir, 'counts_bin_1.txt'))
+    pols, _ = load_polygons(os.path.join(prms.output_dir, 'rates_per_cell_bin_1.txt'))
     pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
-    polareas = np.array([pol.area * (prms.epsg_scaling2km ** 2) for pol in pols_m.geoms])  # in km^2
-    area_scaling = 1 / prms.density_scaling_factor
-    estim.load_densities(inputfile,
-                         scaling_factor=area_scaling,
-                         rescale_to_polygons_areas=polareas)
+    estim.load_rates(inputfile)
     estim.load_bins(prms.bins_file)
     minmags = estim.bins['mins']
     maxmags = estim.bins['maxs']
 
     # Load (a, b) parameters values:
     # --> NB: values obtained for counts/densities already scaled at individual cell areas!
-    if args.use_bootstrap_results is None:
+    if args.use_bootstrap_results is False:
         try:
             grt_prms = np.loadtxt(os.path.join(prms.output_dir, 'ab_values.txt'), delimiter=';')
         except FileNotFoundError:
             raise FileNotFoundError("No ab_values.txt file found in directory " + prms.output_dir + "." +
-                                    "\n--> Did you forget to specity command-line option '-u bootstrap' ?")
+                                    "\n--> Hint: Did you forget to specity command-line option '-u' for bootstrapped results ?")
     else:
-        grt_prms = np.loadtxt(os.path.join(prms.output_dir, f'ab_values_{args.use_bootstrap_results[0]}.txt'),
+        grt_prms = np.loadtxt(os.path.join(prms.output_dir, f'ab_values_bootstrap.txt'),
                               delimiter=';')
 
     if estim.cellinfo is None:
@@ -107,9 +105,6 @@ if __name__ == "__main__":
     if prms.fmd_info_file:
         # Load FMD information (Mmin, Mmax, and optionally bin durations):
         estim.load_fmd_info(filename=prms.fmd_info_file, verbose=prms.is_verbose)
-    if estim.bin_durations is None:
-        estim.bin_durations = np.tile(estim.bins['durations'].reshape((1, estim.nbins)),
-                                            (estim.ncells, 1))
 
     # Plot FMDs for all pixels:
     indices = [i - 1 for i in args.index]  # Transform 1-based indices into 0-based indices
@@ -136,6 +131,7 @@ if __name__ == "__main__":
                 a = None
                 b = None
                 da = None
+                db = None
                 print(f'Warning: Invalid a-value detected. Do not plot FMD model.')
 
         if prms.fmd_info_file:
@@ -144,28 +140,30 @@ if __name__ == "__main__":
             mmax = None
 
         # Reconstruct annual seismicity rates for the current cell (normalized to scaling area):
-        cell_intensities = np.reshape(estim.densities[indx, 2:], (estim.nbins, ))
-        cell_durations = np.reshape(estim.bin_durations[indx, :], (estim.nbins,))
+        cell_intensities = np.reshape(estim.rates[indx, 2:], (estim.nbins, ))
 
         # Remove unused bins (with durations <= 0):
-        ib = (estim.bin_durations[indx, :] > 0)
+        ib = np.logical_not(np.isnan(cell_intensities))
+        assert np.any(ib)
         if np.all(cell_intensities == 0):
             print(f'Error: Event counts equal to 0 in every magnitude bin. Skipping.')
             continue
 
         fmd_histogram(minmags[ib],
                       maxmags[ib],
-                      cell_intensities[ib] / cell_durations[ib],
+                      cell_intensities[ib],
                       envelope,
                       cellgeom,
                       a=a,
                       b=b,
                       da=da,
+                      db=db,
                       modelmc=mc,
                       show_inset=True,
                       mmax=mmax,
                       savefig=os.path.join(args.output_directory, f"fmd_pixel_{indx + 1}.png"),
-                      showgrid=args.showgrid)
+                      showgrid=args.showgrid,
+                      show_incr=args.show_incremental_fmd)
         
             
 

@@ -8,7 +8,8 @@ warnings.filterwarnings("ignore", category=RuntimeWarning)
 from argparse import ArgumentParser
 
 from lib.ioutils import (ParameterSet, 
-                         load_bins, 
+                         load_bins,
+                         load_points,
                          change_zvalue_in_polygon_file,
                          load_grid,
                          load_fmd_file,
@@ -33,13 +34,13 @@ class TruncatedGRestimator():
         self.file_GMT_rho = None
         self.file_GMT_mmax = None
         self.file_GMT_mc = None
-        self.densities = None
+        self.rates = None
+        self.durmax = None  # Maximum duration of completeness in catalogue
         self.areas = None
         self.ncells = None
         self.nbins = None
         self.bins = None
         self.cellinfo = None
-        self.bin_durations = None
         self.prior_b = None
         self.target_area_for_a = None
         self.grt_params = None
@@ -47,26 +48,26 @@ class TruncatedGRestimator():
         self.mmin = None
         self.mmax = None
 
-    def load_densities(self, filename, scaling_factor=1.0, rescale_to_polygons_areas=None):
+    def load_rates(self, filename, scaling_factor=1.0, rescale_to_polygons_areas=None):
         """
-        Load densities from input file and eventually apply scaling to density values
+        Load spatio-temporal densities and counts from input file and eventually apply scaling to density values
 
         :param filename, str: path to the density file
-        :poram scaling_factor, float: constant multiplicative scaling value applied to loaded densities values
+        :poram scaling_factor, float: constant multiplicative scaling value applied to loaded rates, or densities, values
         :param rescale_to_polygons_areas, None or numpy.ndarray, if not None, cell-wise multiplicative density scaling factor
         """
-        self.file_densities = filename
+        self.file_rates = filename
         # We load densities rescaled to 1 km^2 area:
-        self.densities, self.ncells, self.nbins, self.bin_ids = load_grid(
-            self.file_densities,
+        self.rates, self.ncells, self.nbins, self.bin_ids = load_grid(
+            self.file_rates,
             scaling_factor=scaling_factor)
-        nl, nc = self.densities.shape
+        nl, nc = self.rates.shape
         # If specified, we scale densities to polygons areas (in km^2):
         if rescale_to_polygons_areas is None:
             areas = np.ones((nl, nc - 2))
         else:
             areas = np.tile(np.reshape(rescale_to_polygons_areas, (-1, 1)), (1, nc - 2))
-        self.densities[:, 2:] *= areas
+        self.rates[:, 2:] *= areas
 
     def load_bins(self, filename):
         self.file_bins = filename
@@ -77,7 +78,6 @@ class TruncatedGRestimator():
         self.bins.update({'mins': magbins[self.ibins, 1]})
         self.bins.update({'maxs': magbins[self.ibins, 2]})
         self.bins.update({'mids': self.bins['mins'] + 0.5 * (self.bins['maxs'] - self.bins['mins'])})
-        self.bins.update({'durations': magbins[self.ibins, 4] - magbins[self.ibins, 3]})
         if magbins.shape[0] != len(self.ibins):
             print(f'{filename}:: {magbins.shape[0] - len(self.ibins)} bins missing in density file. ' +
                   f'Will only use {len(self.ibins)} bins.')
@@ -90,9 +90,9 @@ class TruncatedGRestimator():
             Missing Mmax can be indicated as -9 or NaN in the input file.
         """
         self.file_fmd = filename
-        lons = self.densities[:, 0]
-        lats = self.densities[:, 1]
-        self.cellinfo, self.bin_durations = load_fmd_file(
+        lons = self.rates[:, 0]
+        lats = self.rates[:, 1]
+        self.cellinfo = load_fmd_file(
             self.file_bins,
             lons,
             lats,
@@ -118,15 +118,15 @@ class TruncatedGRestimator():
             print(f'>> Prior information on b-values read from "{filename}"')
             priorinfo = np.loadtxt(filename, delimiter=';', comments='#')
             for i in range(self.ncells):
-                j = np.where((np.abs(priorinfo[:, 0] - self.densities[i, 0]) < COORD_PRECISION) & \
-                             (np.abs(priorinfo[:, 1] - self.densities[i, 1]) < COORD_PRECISION) )[0]
+                j = np.where((np.abs(priorinfo[:, 0] - self.rates[i, 0]) < COORD_PRECISION) & \
+                             (np.abs(priorinfo[:, 1] - self.rates[i, 1]) < COORD_PRECISION) )[0]
                 if len(j) == 0:
                     if verbose:
                         print(f'{filename}:: No match for cell with centroid at ' +
-                              f'({self.densities[i, 0]:.6f}; {self.densities[i, 1]}) --> Set prior b = 1.0 +/- 1.0')
+                              f'({self.rates[i, 0]:.6f}; {self.rates[i, 1]}) --> Set prior b = 1.0 +/- 1.0')
                 elif len(j) > 1:
                     raise ValueError(f'{filename}:: Found several lines ({j}) matching coordinates'
-                                     + f'({self.densities[i, 0]:.6f}; {self.densities[i, 1]}) within '
+                                     + f'({self.rates[i, 0]:.6f}; {self.rates[i, 1]}) within '
                                      + f'given precision ({COORD_PRECISION})')
                 else:
                     prior[i, :] = priorinfo[j, 2:]  # [mean_b, std_dev_b]
@@ -140,15 +140,14 @@ class TruncatedGRestimator():
     def _select_cells(self, condition):
         n_init = len(condition)
         assert n_init == self.ncells
-        bin_durations = self.bin_durations[condition, :]
         cellinfo = self.cellinfo[condition, :]
-        densities = self.densities[condition, :]
+        rates = self.rates[condition, :]
         prior_b = self.prior_b[condition, :]
         i_kept = np.nonzero(condition)[0]
         i_removed = np.nonzero(np.logical_not(condition))[0]
         ncells = len(i_kept)
         print(f'>> Kept {ncells} cells from the original grid of {n_init} cells')
-        return bin_durations, cellinfo, densities, prior_b, i_kept, i_removed
+        return cellinfo, rates, prior_b, i_kept, i_removed
 
     def _ML_estimation(self, skip_missing_priors=False, auto_mc=False, b_truncation=None):
         """
@@ -157,21 +156,18 @@ class TruncatedGRestimator():
         :return:
         """
         for i in tqdm(range(self.ncells)):
-            cell_intensities = np.reshape(self.densities[i, 2:], (self.nbins,))
-            cell_durations = np.reshape(self.bin_durations[i, :], (self.nbins,))
+            # Load spatio-temporal densities (i.e., already divided by durations) and counts:
+            cell_intensities = np.reshape(self.rates[i, 2:], (self.nbins,))
             dm = self.bins['maxs'][0] - self.bins['mins'][0]  # NB: Constant magnitude bin width is assumed
             lon = self.cellinfo[i, 0]
             lat = self.cellinfo[i, 1]
             mmin = self.cellinfo[i, 2]
             mmax = self.cellinfo[i, 3]
 
-            # Eventually, remove unused bins (with durations <= 0):
-            ib = (self.bin_durations[i, :] > 0) & (self.bins['mins'] >= mmin)
-            # Defensive-programming:
-            # Check that all bins have a definite and positive duration:
+            # Eventually, remove unused bins (NaN intensities or magnitude below Mmin):
+            ib = (np.logical_not(np.isnan(cell_intensities))) & (self.bins['mins'] >= mmin)
             assert np.any(ib)
             cell_intensities = cell_intensities[ib]
-            cell_durations = cell_durations[ib]
             cell_mmid = self.bins['mids'][ib]
 
             # Eventually, define automatically the completeness threshold:
@@ -182,22 +178,28 @@ class TruncatedGRestimator():
                 imc = np.where(cell_mmid - dm / 2 >= mmin)[0][0]
                 mc = mmin
 
+            # Apply Weichert (1980) method:
+            # NB: Intensities (or spatio-temporal rates) and durations are first multiplied by a similar value to avoid
+            #     manipulating small rates in the Weichert algorithm (which would bias uncertainty estimates).
+            #     As both intensities and durations are multiplied by the same amount, their ratio (equal to earthquake
+            #     rate) remains equals to the original intensities values that would otherwise be associated with a
+            #     duration of 1.
             ll = Dutfoy2020_Estimator(cell_mmid[imc:],
-                                      cell_durations[imc:],
-                                      cell_intensities[imc:],
+                                      np.ones_like(cell_intensities[imc:]) * durmax,
+                                      cell_intensities[imc:] * durmax,
                                       mc,
                                       mmax,
                                       dm)
 
-            def ab_estimation_method(*input_args, bounds_b=None):
-                if (len(input_args) == 0) and (bounds_b is None):
+            def ab_estimation_method(*prior_args, bounds_b=None):
+                if (len(prior_args) == 0) and (bounds_b is None):
                     return ll.find_optimal_ab_no_prior()
-                elif (len(input_args) > 0) and (bounds_b is None):
-                    return ll.find_optimal_ab_with_normal_prior(*input_args)
-                elif (len(input_args) == 0) and (bounds_b is not None):
+                elif (len(prior_args) > 0) and (bounds_b is None):
+                    return ll.find_optimal_ab_with_normal_prior(*prior_args)
+                elif (len(prior_args) == 0) and (bounds_b is not None):
                     return ll.find_optimal_ab_no_prior_b_truncated(bounds_b)
-                elif (len(input_args) > 0) and (bounds_b is not None):
-                    return ll.find_optimal_ab_with_truncated_normal_prior(*input_args, bounds_b=bounds_b)
+                elif (len(prior_args) > 0) and (bounds_b is not None):
+                    return ll.find_optimal_ab_with_truncated_normal_prior(*prior_args, bounds_b=bounds_b)
 
             has_prior_on_b = False
             if isinstance(self.file_prior_b, str):
@@ -265,10 +267,10 @@ class TruncatedGRestimator():
         """
         self.file_csv = filename
         is_valid = np.logical_not(np.isnan(self.grt_params[:, 2])
-                                  & np.isnan(self.grt_params[:, 4])
-                                  & np.isnan(self.grt_params[:, 5])
-                                  & np.isnan(self.grt_params[:, 6])
-                                  )
+                                & np.isnan(self.grt_params[:, 4])
+                                & np.isnan(self.grt_params[:, 5])
+                                & np.isnan(self.grt_params[:, 6])
+                                )
         np.savetxt(filename,
                    self.grt_params[is_valid, :],
                    header='; '.join(['lon', 'lat', 'a', 'b', 'da', 'db', 'rho_ab', 'mc', 'area_in_km2']),
@@ -280,7 +282,7 @@ class TruncatedGRestimator():
         Save results into GMT ASCII polygon files
         """
         template_cell_file = os.path.join(directory, 
-                                          f'density_bin_{self.bins["id"][0]}.txt')
+                                          f'rates_per_cell_bin_{self.bins["id"][0]}.txt')
         self.file_GMT_a = os.path.join(directory, f'a_cells{suffix}.txt')
         change_zvalue_in_polygon_file(template_cell_file, self.file_GMT_a, self.grt_params[:, 2])
         self.file_GMT_b = os.path.join(directory, f'b_cells{suffix}.txt')
@@ -295,6 +297,7 @@ class TruncatedGRestimator():
         change_zvalue_in_polygon_file(template_cell_file, self.file_GMT_mc, self.grt_params[:, 7])
         self.file_GMT_mmax = os.path.join(directory, f'mmax_cells{suffix}.txt')
         change_zvalue_in_polygon_file(template_cell_file, self.file_GMT_mmax, self.cellinfo[:, 3])
+
 
 
 if __name__ == "__main__":
@@ -330,13 +333,8 @@ if __name__ == "__main__":
                         type=float)
 
     parser.add_argument("-u", "--uncertainty",
-                        help="Uncertainty calculation mode from bootstrapped results: i) as a mixture distribution, " +
-                             "ii) as a normal distribution adjusted on average estimates, or iii) none " +
-                             "(when bootstrapping de-activated)",
-                        nargs=1,
-                        default='none',
-                        choices=['mixture', 'bootstrap', 'none'],
-                        type=str)
+                        help="Compute parameter uncertainties from bootstrapped results, or not (default)",
+                        action='store_true')
 
     args = parser.parse_args()
     
@@ -344,41 +342,40 @@ if __name__ == "__main__":
     prms = ParameterSet()
     prms.load_settings(args.configfile)
 
+    # Load maximum completeness duration from catalogue:
+    durs = load_points(prms.epicenters_file)[1]
+    durmax = durs.max()
+
     # Load data:
-    if args.uncertainty[0] == 'mixture':
-        import openturns as ot
-    if args.uncertainty[0] in ['bootstrap', 'mixture']:
+    if args.uncertainty:
+        assert prms.save_realizations is True
         outputdir = os.path.join(prms.output_dir, 'bootstrap')
-        filelist = glob.glob(os.path.join(prms.output_dir, 'bootstrap', 'gridded_densities_bs_*.txt'))
+        filelist = glob.glob(os.path.join(prms.output_dir, 'bootstrap', 'gridded_rates_per_cell_bs_*.txt'))
     else:
         outputdir = prms.output_dir
-        filelist = [os.path.join(prms.output_dir, 'gridded_densities.txt')]
+        filelist = [os.path.join(prms.output_dir, 'gridded_rates_per_cell.txt')]
 
     estim = TruncatedGRestimator()
     estim.mmin = args.mmin
     estim.mmax = args.mmax
-    pols, _ = load_polygons(os.path.join(prms.output_dir, 'counts_bin_1.txt'))
+    estim.durmax = durmax
+    pols, _ = load_polygons(os.path.join(prms.output_dir, 'rates_per_cell_bin_1.txt'))
     pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
-    polareas = np.array([pol.area * (prms.epsg_scaling2km ** 2) for pol in pols_m.geoms])  # in km^2
     # Define coefficient to express densities per km^2:
-    area_scaling = 1 / prms.density_scaling_factor
-    estim.areas = polareas
+    estim.areas = np.array([pol.area * (prms.epsg_scaling2km ** 2) for pol in pols_m.geoms])  # in km^2
 
-    # Loop over all 'gridded_densities*.txt' files:
+    # Loop over all 'gridded_rates*.txt' files:
     first_pass = True
     for inputfile in filelist:
-        print(f'\n### PROCESSING FILE {inputfile}...');
-        suffix4csv = os.path.basename(inputfile).replace('gridded_densities','').replace('.txt','')  # '_bs_XX' or '' file suffixes
+        print(f'\n### PROCESSING FILE {inputfile}...')
+        # Exctract '_bs_XX' or '' file suffixes:
+        suffix4csv = os.path.basename(inputfile).replace('gridded_rates_per_cell','').replace('.txt','')
 
         # NB: Calling next function will affect a value to estim.ncells (used in "if first_pass" condition)
-        estim.load_densities(inputfile,
-                             scaling_factor=area_scaling,
-                             rescale_to_polygons_areas=polareas)
+        estim.load_rates(inputfile)
         if first_pass:
             first_pass = False
-            if args.uncertainty[0] == "mixture":
-                elements = [[] for k in range(estim.ncells)]
-            elif args.uncertainty[0] == "bootstrap":
+            if args.uncertainty:
                 elements = [[[], []] for k in range(estim.ncells)]
 
         estim.load_bins(prms.bins_file)
@@ -408,45 +405,20 @@ if __name__ == "__main__":
                   print_warnings=False,
                   b_truncation=args.b_truncation)
 
-        if args.uncertainty[0] in ['bootstrap', 'mixture']:
+        if args.uncertainty:
             # Save results of bootstrapped realizations individually:
             estim.write_to_csv(os.path.join(outputdir, f'ab_values{suffix4csv}.txt'))
-
-        # Compute temporary results for current bootstrapped realization (if required) Accumulate bootstrapped normal distributions of results for each cell:
-        if args.uncertainty[0] == 'mixture':
-            for k in  range(estim.ncells):
-                lon, lat, a, b, stda, stdb, rho, mc, target_area = estim.grt_params[k, :]
-                if not np.isnan(a):
-                    cov = ot.CovarianceMatrix(2, [stda ** 2, rho * stda * stdb, rho * stda * stdb, stdb ** 2])
-                    elements[k].append(ot.Normal([a, b], cov))
-        elif args.uncertainty[0] == 'bootstrap':
+            # Compute temporary results for current bootstrapped realization (if required) Accumulate bootstrapped normal distributions of results for each cell:
             for k in range(estim.ncells):
                 lon, lat, a, b, stda, stdb, rho, mc, target_area = estim.grt_params[k, :]
                 elements[k][0].append(a)
                 elements[k][1].append(b)
         else:
-            # Exit for-loop when not using bootstrapped results
+            # Exit for-loop when uncertainties not computed
             break
 
-    if args.uncertainty[0] == 'mixture':
-        print("# UNCERTAINTY CALCULATION MODE:\nCharacterize the joint distribution for (a, b) as a mixture distribution of all " +
-              "bootstrapped joint normal distributions")
-        suffix4unc = '_mixture'
-        # Build mixture distributions for each cell :
-        for k in range(estim.ncells):
-            if len(elements[k]) > 0:
-                mixture = ot.Mixture(elements[k])
-                means = mixture.getMean()
-                stds = mixture.getStandardDeviation()
-                corrcoef = mixture.getPearsonCorrelation()[0, 1]
-                estim.grt_params[k, 2] = means[0]  # mean a-value
-                estim.grt_params[k, 3] = means[1]  # mean b-value
-                estim.grt_params[k, 4] = stds[0]  # std a-value
-                estim.grt_params[k, 5] = stds[1]  # std b-value
-                estim.grt_params[k, 6] = corrcoef  # Pearson correlation coefficient
-
-    elif args.uncertainty[0] == 'bootstrap':
-        print("# UNCERTAINTY CALCULATION MODE:\nAdjust a joint normal law on bootstrapped realizations of average (a, b) estimates")
+    if args.uncertainty:
+        print("# Estimate parameter uncertainties from mean and std of bootstrapped results:")
         suffix4unc = '_bootstrap'
         for k in range(estim.ncells):
             avalues = np.array(elements[k][0])
@@ -456,13 +428,11 @@ if __name__ == "__main__":
             estim.grt_params[k, 4] = avalues.std()
             estim.grt_params[k, 5] = bvalues.std()
             estim.grt_params[k, 6] = np.corrcoef(avalues, y=bvalues)[0, 1]
-
+        # Save results from mixture distributions:
+        print('\n>> Now generate GMT-formatted polygon files ONLY FOR the average (a, b) parameters' +
+              ' over bootstrapped realizations')
     else:
         suffix4unc = ''
-
-    if suffix4unc != '':
-        # Save results from mixture distributions:
-        print('\n>> Now generate GMT-formatted polygon files ONLY FOR average (a, b) parameters over bootstrapped realizations')
 
     estim.write_to_csv(os.path.join(prms.output_dir, f'ab_values{suffix4unc}.txt'))
     estim.write_to_GMT_ASCII_tables(directory=prms.output_dir, suffix=suffix4unc)

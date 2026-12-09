@@ -136,10 +136,10 @@ if __name__ == "__main__":
 
     # Load earthquakes epicentres, if required:
     if args.overlay_events is not None:
-        mp_epic, dates, mags, weights, uncert = load_points(prms.epicenters_file)
+        mp_epic, durs, mags, weights, uncert = load_points(prms.epicenters_file)
         limits = np.array([0] + args.overlay_events)
-        mp_epic_sel, m_sel, t_sel, w_sel = select_events(mp_epic, mags, dates, weights, bounding_box, limits)
-        print(f'>> Overlay {len(mp_epic_sel.geoms)} epicenters with {limits[1]} <= M < {limits[2]} and {limits[3]} <= T <= {limits[4]}')
+        mp_epic_sel, m_sel, d_sel, w_sel = select_events(mp_epic, mags, durs, weights, bounding_box, limits)
+        print(f'>> Overlay {len(mp_epic_sel.geoms)} epicenters with {limits[1]} <= M < {limits[2]}')
     else:
         mp_epic_sel = None
 
@@ -182,7 +182,16 @@ if __name__ == "__main__":
         if args.scale_to_polygon_area and isinstance(args.scale_to_reference_area, float):
             raise ValueError('Cannot set both options "-s" and "-S" at the same time.')
 
-        if args.scale_to_polygon_area and (args.scale_to_reference_area is None):
+        if (('rates' in inputfile) or ('counts' in inputfile) or ('a_cells')) and args.scale_to_polygon_area:
+            # Scaling not needed because "_rates" are expressed per cell area:
+            print(f'>> WARNING !! Values already scaled to polygon areas for "{inputfile}".')
+            do_scale_to_polygon_area = False
+        else:
+            # Scaling to polygon needed because other files contain "_densities" in 1/(time * km^2) units:
+            do_scale_to_polygon_area = args.scale_to_polygon_area
+
+
+        if do_scale_to_polygon_area and (args.scale_to_reference_area is None):
             print('>> Divide Z-values by individual polygons areas')
             pols, zvalues = load_polygons(inputfile)
             pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
@@ -192,7 +201,7 @@ if __name__ == "__main__":
             change_zvalue_in_polygon_file(inputfile, tmpfiles[-1], zvalues)
             inputfile = tmpfiles[-1]
 
-        elif isinstance(args.scale_to_reference_area, float) and (not args.scale_to_polygon_area):
+        elif isinstance(args.scale_to_reference_area, float) and (not do_scale_to_polygon_area):
             ref_area = args.scale_to_reference_area
             print(f'>> Scale Z-values to reference area of {ref_area} km^2')
             pols, zvalues = load_polygons(inputfile)

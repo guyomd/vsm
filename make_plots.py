@@ -58,7 +58,7 @@ if __name__ == "__main__":
     histo_ids = []
     if len(opts) > 0:
         for arg in opts:
-            if (arg == "voronoi_polygons") or (arg == "polygons"):
+            if (arg == "voronoi_polygons") or (arg == "polygons") or (arg == "cells"):
                 do_plot_voronoi_polygons = True
             elif (arg == "density_maps") or (arg == "density"):
                 do_plot_density_maps = True
@@ -78,7 +78,7 @@ if __name__ == "__main__":
         do_plot_ab_values = True
 
     if do_plot_voronoi_polygons:
-        for polfile in glob.glob(os.path.join(prms.output_dir, 'polygons_bin_*.txt')):
+        for polfile in glob.glob(os.path.join(prms.output_dir, 'cells_bin_*.txt')):
             print(polfile)
             prefix, ext = os.path.splitext(os.path.basename(polfile))
             map_polygons(f'{polfile}', 
@@ -99,7 +99,7 @@ if __name__ == "__main__":
                         add_polygon=envelope)
 
     if do_plot_density_maps:        
-        for densityfile in glob.glob(os.path.join(prms.output_dir, 'annual_density_bin*.txt')):
+        for densityfile in glob.glob(os.path.join(prms.output_dir, 'density_per_time_and_km2_bin*.txt')):
             print(densityfile)       
             prefix, ext = os.path.splitext(os.path.basename(densityfile)) 
             map_polygons(f'{densityfile}', 
@@ -123,7 +123,7 @@ if __name__ == "__main__":
 
     if do_plot_ab_values:
         grt_files = {os.path.join(prms.output_dir, 'a_cells.txt'): 
-                         [f'a (per {prms.density_scaling_factor} km@+2@+)', 'red2green', True],
+                         [f'a', 'red2green', True],
                      os.path.join(prms.output_dir, 'b_cells.txt'): 
                          ['b', 'copper', False, [0.8, 1.2]],
                      os.path.join(prms.output_dir, 'rho_ab_cells.txt'): 
@@ -165,7 +165,7 @@ if __name__ == "__main__":
     if do_plot_fmd_histogram:
         
         # Load seismicity rates and truncated G-R parameters:
-        all_rates = np.loadtxt(os.path.join(prms.output_dir, 'gridded_rates.txt'), delimiter=';')
+        all_rates = np.loadtxt(os.path.join(prms.output_dir, 'gridded_rates_per_cell.txt'), delimiter=';')
         #all_rates[:, 2:] *= prms.density_scaling_factor # Scale rates
         bins = load_bins(prms.bins_file)
         minmags = bins[:, 1]
@@ -191,6 +191,6 @@ if __name__ == "__main__":
                      da=da,
                      show_inset=True, 
                      mmax=mmax, 
-                     savefig=os.path.join(prms.figures_dir, f"mfd_pixel_{indx}.png"))
+                     savefig=os.path.join(prms.figures_dir, f"fmd_pixel_{indx}.png"))
         
             

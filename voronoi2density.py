@@ -33,7 +33,7 @@ class VoronoiSmoothingAlgorithm:
             self.prms.load_settings(configfile)
 
     def load_input_data(self):
-        mp_epic, dates, mags, weights, uncert = load_points(self.prms.epicenters_file)
+        mp_epic, durs, mags, weights, uncert = load_points(self.prms.epicenters_file)
         if self.prms.bounds_file is not None:
             bounds = load_points(self.prms.bounds_file)
             bounds = interpolate_polygon_coords(bounds, n=1000)  # Discretize bounding polygon more finely
@@ -56,41 +56,45 @@ class VoronoiSmoothingAlgorithm:
             bounds_m = None
 
         magbins = load_bins(self.prms.bins_file)
-        return mp_epic, mp_epic_m, dates, mags, weights, uncert, bounds, bounds_m, magbins
+        return mp_epic, mp_epic_m, durs, mags, weights, uncert, bounds, bounds_m, magbins
 
-    def create_density_maps_for_all_bins(self, bs_index, magbins, mp_epic_m, mags, dates, weights, bounds_m,
-                                         cells, cells_m, counts, cell_densities_km2,
+    def create_density_maps_for_all_bins(self, bs_index, magbins, mp_epic_m, mags, durations, weights,
+                                         bounds_m, cells, cells_m, counts, rates, cell_densities_km2,
                                          suffix, outputdir, is_catalogue_bootstrapped, do_save_results):
         if is_catalogue_bootstrapped:
             verbose = False
         else:
             verbose = True
-        # when multithreading is activated
         col_titles = ['lon', 'lat']
         col_index = 2
         pbar_linepos = 2 + np.mod(bs_index - 1, self.prms.nb_parallel_tasks)
-        for magbin in tqdm(magbins, desc="Loop on bins", position=pbar_linepos, leave=False):
+        for k, magbin in enumerate(tqdm(magbins, desc="Loop on bins", position=pbar_linepos, leave=False)):
             bin_index = int(magbin[0])  # The magnitude-bin "id" field is given in column 0
+            col_index = 2 + k  # Column of the k-th bin, independent of empty bins
             col_titles.append(f'bin_{bin_index:d}')
             outputs = self.density_grid_for_single_bin(magbin,
                                                        mp_epic_m,
                                                        mags,
-                                                       dates,
+                                                       durations,
                                                        weights,
                                                        bounds_m,
                                                        cells_m,
                                                        bootstrap=is_catalogue_bootstrapped)
             if outputs is None:
+                counts[:, col_index] = 0.0
+                rates[:, col_index] = 0.0
+                cell_densities_km2[:, col_index] = 0.0
                 continue  # When no event in current bin
             else:
                 counts[:, col_index] = outputs[0]
-                cell_densities_km2[:, col_index] = outputs[1]
-                vor_diag = outputs[2]
-                vor_densities_km2 = outputs[3]
-                perturbed_catalogue = outputs[4]
+                rates[:, col_index] = outputs[1]
+                cell_densities_km2[:, col_index] = outputs[2]
+                vor_diag = outputs[3]
+                vor_densities_km2 = outputs[4]
+                perturbed_catalogue = outputs[5]
 
             if do_save_results:
-                if perturbed_catalogue is not None:
+                if (perturbed_catalogue is not None) and ('catalogues' in self.prms.print_optional_outputs):
                     # Write perturbed catalogue in CSV format:
                     colnames = ['Time',
                                 'Longitude',
@@ -104,29 +108,36 @@ class VoronoiSmoothingAlgorithm:
                                           delimiter=' ')
 
                 # Write output files in GMT format:
+                if 'counts' in self.prms.print_optional_outputs:
+                    self.write_output_for_GMT(outputdir,
+                                              f"counts_per_cell_bin_{bin_index}{suffix}.txt",
+                                              cells,
+                                              counts[:, col_index],
+                                              verbose=verbose)
                 self.write_output_for_GMT(outputdir,
-                                          f"counts_bin_{bin_index}{suffix}.txt",
+                                          f"rates_per_cell_bin_{bin_index}{suffix}.txt",
                                           cells,
-                                          counts[:, col_index],
+                                          rates[:, col_index],
                                           verbose=verbose)
-                self.write_output_for_GMT(outputdir,
-                                          f"polygons_bin_{bin_index}{suffix}.txt",
-                                          vor_diag,
-                                          vor_densities_km2,
-                                          verbose=verbose)
-                self.write_output_for_GMT(outputdir,
-                                          f"density_bin_{bin_index}{suffix}.txt",
-                                          cells,
-                                          cell_densities_km2[:, col_index],
-                                          verbose=verbose)
-            col_index += 1
-        return bs_index, counts, cell_densities_km2, col_titles
+                if ('cells' in self.prms.print_optional_outputs) or ('polygons' in self.prms.print_optional_outputs):
+                    self.write_output_for_GMT(outputdir,
+                                              f"cells_bin_{bin_index}{suffix}.txt",
+                                              vor_diag,
+                                              vor_densities_km2,
+                                              verbose=verbose)
+                if 'densities' in self.prms.print_optional_outputs:
+                    self.write_output_for_GMT(outputdir,
+                                              f"density_per_time_and_km2_bin_{bin_index}{suffix}.txt",
+                                              cells,
+                                              cell_densities_km2[:, col_index],
+                                              verbose=verbose)
+        return bs_index, counts, rates, cell_densities_km2, col_titles
 
-    def density_grid_for_single_bin(self, magbin, mp_epic_m, mags, dates, evt_weights, bounds_m, cells_m,
+    def density_grid_for_single_bin(self, magbin, mp_epic_m, mags, durations, evt_weights, bounds_m, cells_m,
                                     bootstrap=False):
         """
             Core routines implementing the following tasks:
-            1 - Select only events included in the magnitude bin range (and in the time period, to be removed)
+            1 - Select only events included in the magnitude bin range
             2 - Compute clipped Voronoi diagram for the current magnitude bin
             3 - Compute densities (in km**2) for each polygon
             4 - Compute densities in every cells using the fraction of polygons that intersects each cell
@@ -137,12 +148,11 @@ class VoronoiSmoothingAlgorithm:
             verbose = True
             perturbed_catalogue = None
         index = int(magbin[0])
-        duration = magbin[4] - magbin[3]
         if verbose:
-            print(f'>> bin {index}: M in [{magbin[1]}; {magbin[2]}[  ({duration} years)')
+            print(f'>> bin {index}: M in [{magbin[1]}; {magbin[2]}[')
 
         # Keep only events with magnitude included in the current bin, and located within the bounding box:
-        mp_epic_bin, m_bin, t_bin, w_bin = select_events(mp_epic_m, mags, dates, evt_weights, bounds_m, magbin)
+        mp_epic_bin, m_bin, d_bin, w_bin = select_events(mp_epic_m, mags, durations, evt_weights, bounds_m, magbin)
         nev = len(mp_epic_bin.geoms)
         w_sum = w_bin.sum()
 
@@ -155,7 +165,7 @@ class VoronoiSmoothingAlgorithm:
             perturbed_catalogue = np.zeros((nev, 4))
             for i in range(nev):
                 x, y = mp_epic_bin_input_epsg.geoms[i].coords.xy
-                perturbed_catalogue[i, 0] = t_bin[i]  # Perturbed occurrence times
+                perturbed_catalogue[i, 0] = d_bin[i]  # Perturbed duration of completeness
                 perturbed_catalogue[i, 1] = x[0]  # Perturbed longitudes
                 perturbed_catalogue[i, 2] = y[0]  # Perturbed latitudes
                 perturbed_catalogue[i, 3] = m_bin[i]  # Perturbed magnitudes
@@ -168,15 +178,26 @@ class VoronoiSmoothingAlgorithm:
             return None
 
         # Compute clipped Voronoi diagram using the internal CRS:
-        vor_diagram_m, weights = clipped_voronoi_diagram(mp_epic_bin,
-                                                         w_bin,
-                                                         bounds_m,
+        vor_diagram_m, weights = clipped_voronoi_diagram(mp_epic_bin, w_bin, bounds_m,
                                                          verbose=self.prms.is_verbose)
+        # Rate weights (weight / duration) undergo the same clipping (and subdivision) as the weights, so that
+        # each clipped polygon keeps the completeness duration of its own germ (event of the current bin):
+        _, rate_weights = clipped_voronoi_diagram(mp_epic_bin,
+                                                  w_bin / d_bin,
+                                                  bounds_m,
+                                                  verbose=self.prms.is_verbose)
 
         # If requested, sub-divide Voronoi cells in triangles:
+        # TODO: implement another sub-division scheme (concentric)
         if self.prms.subdivide_polygons:
             germs = reorder_germs(vor_diagram_m, mp_epic_bin)
+            _, rate_weights = subdivide_voronoi_cells(vor_diagram_m, rate_weights, germs)  # Must apply on non-subdivided vor_diagram_m
             vor_diagram_m, weights = subdivide_voronoi_cells(vor_diagram_m, weights, germs)
+
+        # Completeness duration associated with each polygon (same order as VOR_DIAGRAM_M and WEIGHTS):
+        poly_durations = np.divide(weights, rate_weights,
+                                   out = np.full_like(weights, np.inf, dtype=float),
+                                   where = (rate_weights > 0))
 
         # Compute polygon density per km2:
         vor_densities_km2 = eqdensity_per_polygon(vor_diagram_m,
@@ -191,11 +212,13 @@ class VoronoiSmoothingAlgorithm:
                                       in_epsg=self.prms.internal_epsg,
                                       out_epsg=self.prms.input_epsg)
 
-        # Compute earthquake counts and densities in each cell:
-        counts, cell_densities_km2 = eqcounts_per_cell(cells_m,
-                                                       vor_diagram_m,
-                                                       weights,
-                                                       scaling2unit=self.prms.epsg_scaling2km)
+        # Compute earthquake counts, rates and spatio-temporal densities in each cell
+        # NB: Spatio-temporal densities expressed in units of 1/(time_unit.km^2):
+        counts, rates, cell_densities_km2 = eqcounts_per_cell(cells_m,
+                                                      vor_diagram_m,
+                                                      poly_durations,
+                                                      weights,
+                                                      scaling2unit=self.prms.epsg_scaling2km)
 
         if self.prms.is_verbose:
             print(f'Sum of earthquake weights = {weights.sum()}')
@@ -207,23 +230,25 @@ class VoronoiSmoothingAlgorithm:
         """
 
         # Reset values for cells with centroids located beyond bounds:
-        counts, cell_densities_km2 = self.reset_values_for_cells_beyond_bounds(cells_m,
+        counts, rates, cell_densities_km2 = self.reset_values_for_cells_beyond_bounds(cells_m,
                                                                                bounds_m,
                                                                                counts,
+                                                                               rates,
                                                                                cell_densities_km2,
                                                                                verbose=(not bootstrap) and self.prms.is_verbose)
-
+        # Scale densities for a reference area equal to density_scaling_factor (given in configuration file):
         cell_densities_km2 *= self.prms.density_scaling_factor
-        return counts, cell_densities_km2, vor_diagram, vor_densities_km2, perturbed_catalogue
+        return counts, rates, cell_densities_km2, vor_diagram, vor_densities_km2, perturbed_catalogue
 
-    def bootstrap_catalogue_sample(self, mp_epic_m, mags, dates, weights, uncert: dict, rng, num=1):
+    def bootstrap_catalogue_sample(self, mp_epic_m, mags, durations, weights, uncert: dict, rng, num=1):
         """
-        Bootstrap sampling of 1 input catalogue sample, taking into account the Poisson-process variability in total
-        events count and in location uncertainties.
+        Bootstrap sampling of 1 input catalogue sample.
+        This process accounts for : 1) Poisson-process variability in event counts (changes in variable WEIGHTS),
+        2) Location uncertainties, 3) Magnitude uncertainties and 4) Uncertainties in duration of completeness intervals.
         """
         mp_epic_m_samples = []
         mags_samples = []
-        dates_samples = []
+        durs_samples = []
         weights_samples = []
         nev0 = len(mp_epic_m.geoms)  # Number of events in catalogue
 
@@ -261,14 +286,20 @@ class VoronoiSmoothingAlgorithm:
             perturb_list.append('Magnitudes')
         else:
             reuse_list.append('Magnitudes')
-        desc_str = ''
+        if self.prms.perturb_durations:
+            perturb_list.append('Durations')
+        else:
+            reuse_list.append('Durations')
+
         if len(perturb_list) > 0 :
-            desc_str += 'Perturb ' + ' & '.join(perturb_list)
+            desc_str = 'Perturb ' + ' & '.join(perturb_list)
+        else:
+            desc_str = ''
         if len(reuse_list) > 0 :
             if desc_str != '':
                 desc_str += ', Use original ' + ' & '.join(reuse_list)
             else:
-                desc_str += 'Use original ' + ' & '.join(reuse_list)
+                desc_str = 'Use original ' + ' & '.join(reuse_list)
 
         # -- Apply perturbations:
         for j in tqdm(range(num), desc=desc_str, leave=True):
@@ -288,7 +319,7 @@ class VoronoiSmoothingAlgorithm:
 
             if self.prms.perturb_magnitudes:
                 # If required, do perturb magnitudes:
-                bs_mags = self.perturb_magnitudes(
+                bs_mags = self.random_sampling_magnitudes(
                     mags,
                     uncert,
                     rng,
@@ -299,22 +330,31 @@ class VoronoiSmoothingAlgorithm:
                 bs_mags = mags
             bs_mags = bs_mags[indices]
 
-            # Do NOT perturb occurrence times:
-            bs_dates = dates[indices]
-            bs_weights = weights[indices]
+            if self.prms.perturb_durations:
+                # If required, do perturb durations:
+                bs_durs = self.random_sampling_durations(
+                    durations,
+                    uncert,
+                    rng)
+            else:
+                # Do not perturb durations:
+                bs_durs = durations
+            bs_durs = bs_durs[indices]
 
+            bs_weights = weights[indices]
             # Remove eventual duplicate points (but update their weight accordingly):
             bs_mp_epic_m, i_uniq, n_uniq = remove_duplicate_points(bs_mp_epic_m)
             mp_epic_m_samples.append(bs_mp_epic_m)
             bs_weights = bs_weights[i_uniq] * np.array(n_uniq)
             weights_samples.append(bs_weights)
             mags_samples.append(bs_mags[i_uniq])
-            dates_samples.append(bs_dates[i_uniq])
-        return mp_epic_m_samples, mags_samples, dates_samples, weights_samples
+            durs_samples.append(bs_durs[i_uniq])
+        return mp_epic_m_samples, mags_samples, durs_samples, weights_samples
 
 
-    def perturb_magnitudes(self, mags, uncert: dict, rng, correct_bias=True, b_value=1.0):
+    def random_sampling_magnitudes(self, mags, uncert: dict, rng, correct_bias=True, b_value=1.0):
         """
+        Apply a normally-distributed perturbations to an array of magnitudes.
 
         :param mags: numpy.ndarray, array of original magnitude values
         :param uncert: dict, magnitudes uncertainties stored in field uncert['mag_unc']
@@ -333,6 +373,25 @@ class VoronoiSmoothingAlgorithm:
             beta = b_value * np.log(10)
             magp -= 0.5 * beta * np.power(uncert['mag_unc'], 2)
         return magp
+
+
+    def random_sampling_durations(self, durs, uncert: dict, rng):
+        """
+        Apply a uniformly-distributed perturbations to an array of magnitudes.
+
+        :param durs: numpy.ndarray, array of durations of completeness intervals
+        :param uncert: dict, durations uncertainties stored in field uncert['dur_unc']
+
+        :return: numpy.ndarray, array of randomly perturbed duration values
+        """
+        if self.prms.stat_model_for_durations == 'uniform':
+            return np.array([rng.uniform(low=durs[i] - uncert['dur_unc'][i],
+                                         high=durs[i] + uncert['dur_unc'][i])
+                             for i in range(len(durs))])
+        elif self.prms.stat_model_for_durations == 'normal':
+            return np.array([rng.normal(loc=durs[i], scale=uncert['dur_unc'][i])
+                             for i in range(len(durs))])
+
 
     def build_regular_mesh(self, bounds):
         if self.prms.mesh_step_unit == "km":
@@ -376,8 +435,8 @@ class VoronoiSmoothingAlgorithm:
         """
         Set a null value to cells with centroid located beyond the bounding polygon
 
-        :param cells:
-        :param bounds:
+        :param cells: shapely.MultiPolygon instance, collection of cells
+        :param bounds: shapely.Polygon instance, bounding polygon
         :return:
         """
         cnt = 0
@@ -408,8 +467,7 @@ class VoronoiSmoothingAlgorithm:
 
     def run(self):
         # Load input data:
-        mp_epic, mp_epic_m, dates, mags, weights, uncert, bounds, bounds_m, magbins = self.load_input_data()
-
+        mp_epic, mp_epic_m, durs, mags, weights, uncert, bounds, bounds_m, magbins = self.load_input_data()
         # Build mesh (regular for zoneless, or polygons for area-sources):
         if self.prms.mesh_type == 'regular':
             if self.prms.mesh_step_unit == "km":
@@ -424,9 +482,11 @@ class VoronoiSmoothingAlgorithm:
 
         nbins = magbins.shape[0]
         ncells = centroids.shape[0]
-        counts = np.zeros((ncells, nbins + 2))
+        counts = np.zeros((ncells, nbins + 2))  # Counts per cell
         counts[:, 0:2] = centroids
-        cell_densities_km2 = np.zeros((ncells, nbins + 2))
+        rates = np.zeros((ncells, nbins + 2))   # Event rate per cell (i.e. scaled to each cell area)
+        rates[:, 0:2] = centroids
+        cell_densities_km2 = np.zeros((ncells, nbins + 2))  # Event spatio-temporal density for each cell (in 1 / (time unit * km^2) units)
         cell_densities_km2[:, 0:2] = centroids
         outputdir = self.prms.output_dir
         suffix = ''
@@ -434,12 +494,12 @@ class VoronoiSmoothingAlgorithm:
         # Loop over magnitude bins (and boostrap realizations, if requested):
         if self.prms.nb_bootstrap_samples == 0:
             self.prms.nb_parallel_tasks = 1  # Force run on single core
-            _, counts, cell_densities_km2, col_titles = self.create_density_maps_for_all_bins(
-                0, magbins, mp_epic_m, mags, dates, weights, bounds_m, cells, cells_m,
-                counts, cell_densities_km2, suffix, outputdir, False, True)
-
+            _, counts, rates, cell_densities_km2, col_titles = self.create_density_maps_for_all_bins(
+                0, magbins, mp_epic_m, mags, durs, weights, bounds_m, cells, cells_m,
+                counts, rates, cell_densities_km2, suffix, outputdir, False, True)
         elif self.prms.nb_bootstrap_samples > 0:
             bs_counts = np.tile(counts, (self.prms.nb_bootstrap_samples, 1, 1))
+            bs_rates = np.tile(rates, (self.prms.nb_bootstrap_samples, 1, 1))
             bs_cell_densities_km2 = np.tile(cell_densities_km2,
                                             (self.prms.nb_bootstrap_samples, 1, 1))
             bs_nz = np.floor(np.log10(self.prms.nb_bootstrap_samples) + 1.0).astype(int)
@@ -450,10 +510,10 @@ class VoronoiSmoothingAlgorithm:
                  + 'perturbations (loc, mag and/or counts), please be patient!...')
             sampling_start = time.time()
             rng = np.random.default_rng()
-            mp_epic_m_samples, mags_samples, dates_samples, weights_samples = \
+            mp_epic_m_samples, mags_samples, durs_samples, weights_samples = \
                 self.bootstrap_catalogue_sample(mp_epic_m,
                                                 mags,
-                                                dates,
+                                                durs,
                                                 weights,
                                                 uncert,
                                                 rng,
@@ -477,18 +537,18 @@ class VoronoiSmoothingAlgorithm:
                                  magbins,
                                  mp_epic_m_samples[i],
                                  mags_samples[i],
-                                 dates_samples[i],
+                                 durs_samples[i],
                                  weights_samples[i],
                                  bounds_m,
                                  cells,
                                  cells_m,
                                  counts,
+                                 rates,
                                  cell_densities_km2,
                                  suffix,
                                  outputdir,
                                  True,
                                  self.prms.save_realizations])
-
                 for result in p.starmap(self.create_density_maps_for_all_bins,
                                         tqdm(args,
                                              position=1,
@@ -498,70 +558,104 @@ class VoronoiSmoothingAlgorithm:
                     bs_index = result[0] - 1
                     suffix = f'_bs_{result[0]:0{bs_nz}d}'  # Reconstruct suffix
                     bs_counts[bs_index, :, :] = result[1]
-                    bs_cell_densities_km2[bs_index, :, :] = result[2]
-                    col_titles = result[3]
+                    bs_rates[bs_index, :, :] = result[2]
+                    bs_cell_densities_km2[bs_index, :, :] = result[3]
+                    col_titles = result[4]
                     if self.prms.save_realizations:
                         print('\n')  # for pretty display purposes...
-                        # Write matrices of counts and annual densities (per km^2) for all bins:
-                        self.write_matrix_CSV(outputdir,
-                                              f'gridded_counts{suffix}.txt',
-                                              result[1],
-                                              col_titles,
-                                              verbose=False)
-                        self.write_matrix_CSV(outputdir,
-                                              f'gridded_densities{suffix}.txt',
-                                              result[2],
-                                              col_titles,
-                                              verbose=False)
+                        # Write matrices of counts, rates and spatio-temporal densities, per time_unit * km^2, for all bins:
+                        if 'counts' in self.prms.print_optional_outputs:
+                            self.write_matrix_CSV(outputdir,
+                                                  f'gridded_counts_per_cell{suffix}.txt',
+                                                  result[1],
+                                                  col_titles,
+                                                  verbose=False)
+                        if 'densities' in self.prms.print_optional_outputs:
+                            self.write_matrix_CSV(outputdir,
+                                                  f'gridded_densities_per_time_and_km2{suffix}.txt',
+                                                  result[3],
+                                                  col_titles,
+                                                  verbose=False)
+                    # Always save gridded rates in CSV format to enable later use in compute_ab_values.py:
+                    self.write_matrix_CSV(outputdir,
+                                          f'gridded_rates_per_cell{suffix}.txt',
+                                          result[2],
+                                          col_titles,
+                                          verbose=False)
             counts = bs_counts.mean(axis=0)
             counts_std = bs_counts.std(axis=0)
+            rates = bs_rates.mean(axis=0)
+            rates_std = bs_rates.std(axis=0)
             cell_densities_km2 = bs_cell_densities_km2.mean(axis=0)
             cell_densities_std = bs_cell_densities_km2.std(axis=0)
 
-            # Write ASCII files for std deviations of counts/densities:
+            # Write ASCII files for std deviations of counts/rates/densities:
+            if 'counts' in self.prms.print_optional_outputs:
+                self.write_matrix_CSV(self.prms.output_dir,
+                                      f'gridded_counts_per_cell_std.txt',
+                                      counts_std,
+                                      col_titles)
             self.write_matrix_CSV(self.prms.output_dir,
-                                  f'gridded_counts_std.txt',
-                                  counts_std,
+                                  f'gridded_rates_per_cell_std.txt',
+                                  rates_std,
                                   col_titles)
-            self.write_matrix_CSV(self.prms.output_dir,
-                                  f'gridded_densities_std.txt',
-                                  cell_densities_std,
-                                  col_titles)
+            if 'densities' in self.prms.print_optional_outputs:
+                self.write_matrix_CSV(self.prms.output_dir,
+                                      f'gridded_densities_per_time_and_km2_std.txt',
+                                      cell_densities_std,
+                                      col_titles)
 
             # Write ASCII files for GMT for bin-wise average and std counts/densities:
             for bin_index in range(nbins):
+                if 'counts' in self.prms.print_optional_outputs:
+                    self.write_output_for_GMT(self.prms.output_dir,
+                                              f"counts_per_cell_bin_{bin_index + 1}.txt",
+                                              cells,
+                                              counts[:, bin_index + 2],
+                                              verbose=True)
+                    self.write_output_for_GMT(self.prms.output_dir,
+                                              f"counts_per_cell_std_bin_{bin_index + 1}.txt",
+                                              cells,
+                                              counts_std[:, bin_index + 2],
+                                              verbose=True)
                 self.write_output_for_GMT(self.prms.output_dir,
-                                          f"counts_bin_{bin_index + 1}.txt",
+                                          f"rates_per_cell_bin_{bin_index + 1}.txt",
                                           cells,
-                                          counts[:, bin_index + 2],
+                                          rates[:, bin_index + 2],
                                           verbose=True)
                 self.write_output_for_GMT(self.prms.output_dir,
-                                          f"counts_std_bin_{bin_index + 1}.txt",
+                                          f"rates_per_cell_std_bin_{bin_index + 1}.txt",
                                           cells,
-                                          counts_std[:, bin_index + 2],
+                                          rates_std[:, bin_index + 2],
                                           verbose=True)
-                self.write_output_for_GMT(self.prms.output_dir,
-                                          f"density_bin_{bin_index + 1}.txt",
-                                          cells,
-                                          cell_densities_km2[:, bin_index + 2],
-                                          verbose=True)
-
-                self.write_output_for_GMT(self.prms.output_dir,
-                                          f"density_std_bin_{bin_index + 1}.txt",
-                                          cells,
-                                          cell_densities_std[:, bin_index + 2],
-                                          verbose=True)
+                if 'densities' in self.prms.print_optional_outputs:
+                    self.write_output_for_GMT(self.prms.output_dir,
+                                              f"density_per_time_and_km2_bin_{bin_index + 1}.txt",
+                                              cells,
+                                              cell_densities_km2[:, bin_index + 2],
+                                              verbose=True)
+                    self.write_output_for_GMT(self.prms.output_dir,
+                                              f"density_per_time_and_km2_std_bin_{bin_index + 1}.txt",
+                                              cells,
+                                              cell_densities_std[:, bin_index + 2],
+                                              verbose=True)
 
         # Return average counts/densities:
+        if 'counts' in self.prms.print_optional_outputs:
+            self.write_matrix_CSV(self.prms.output_dir,
+                                  f'gridded_counts_per_cell.txt',
+                                  counts,
+                                  col_titles)
         self.write_matrix_CSV(self.prms.output_dir,
-                              f'gridded_counts.txt',
-                              counts,
+                              f'gridded_rates_per_cell.txt',
+                              rates,
                               col_titles)
-        self.write_matrix_CSV(self.prms.output_dir,
-                              f'gridded_densities.txt',
-                              cell_densities_km2,
-                              col_titles)
-        return counts, cell_densities_km2
+        if 'densities' in self.prms.print_optional_outputs:
+            self.write_matrix_CSV(self.prms.output_dir,
+                                  f'gridded_densities_per_time_and_km2.txt',
+                                  cell_densities_km2,
+                                  col_titles)
+        return counts, rates, cell_densities_km2
 
 
 if __name__ == "__main__":
@@ -573,5 +667,5 @@ if __name__ == "__main__":
 
     start_time = time.time()
     algo = VoronoiSmoothingAlgorithm(configfile)
-    counts, densities = algo.run()
+    algo.run()
     print(f'\n>> Execution time: {time.time() - start_time:.3f} s.')
