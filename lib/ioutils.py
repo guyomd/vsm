@@ -200,7 +200,7 @@ class ParameterSet():
                     else:
                         print(f'{filename}:: De-activated Voronoi polygon subdivision in triangles')
 
-                elif not items[0].startswith('#'):
+                elif (not items[0].startswith('#')) and (not items[0].startswith(' ')) and (len(items[0]) > 0):
                     # Print warning message for other un-commented lines:
                     print(f'{filename}:: WARNING !! Unknown item "{items[0]}"')
 

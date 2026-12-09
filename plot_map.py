@@ -184,7 +184,7 @@ if __name__ == "__main__":
 
         if (('rates' in inputfile) or ('counts' in inputfile) or ('a_cells')) and args.scale_to_polygon_area:
             # Scaling not needed because "_rates" are expressed per cell area:
-            print(f'>> Warning! Values already scaled to polygon areas for "{inputfile}".')
+            print(f'>> WARNING !! Values already scaled to polygon areas for "{inputfile}".')
             do_scale_to_polygon_area = False
         else:
             # Scaling to polygon needed because other files contain "_densities" in 1/(time * km^2) units:
