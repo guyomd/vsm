@@ -220,13 +220,14 @@ def make_plot(mags, cat_rate=None, interp_rates=None, fmd_models=None, show_ab=F
         nv = fmd_params.shape[0]
         dy = ymax - ymin
         for j in range(nv):
-            fig.text(x=0.98,
-                     y=0.05 + j * 0.04,
+            fig.text(x=0.95,
+                     y=0.02 + j * 0.04,
                      region=[0, 1, 0, 1],
                      projection="X10c/10c",
                      frame=None,
                      justify="BR",
-                     text=f"{int(fmd_params[j, 0]) + 1}: a = {fmd_params[j, 1]:.2f} +/- {fmd_params[j, 2]:.2f}, b = {fmd_params[j, 3]:.2f} +/- {fmd_params[j, 4]:.2f}",
+                     font="8p,Helvetica-Bold,black",
+                     text=f"[{int(fmd_params[j, 0]) + 1}]: a = {fmd_params[j, 1]:.2f} +/- {fmd_params[j, 2]:.2f}, b = {fmd_params[j, 3]:.2f} +/- {fmd_params[j, 4]:.2f}",
                      )
     fig.legend()
 
