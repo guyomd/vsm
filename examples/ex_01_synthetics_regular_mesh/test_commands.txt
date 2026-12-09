@@ -1,0 +1,12 @@
+python3 voronoi2density.py ./parameters.txt
+
+python3 compute_ab_values.py -u --mmin 3.0 ./parameters.txt
+
+python3 plot_rates.py -u -o figures/test_rates.png -s ./parameters.txt
+
+# Other graphs:
+
+python3 plot_map.py ./parameters.txt ./results/a_cells_bootstrap.txt -b -c roma -i -o figures/  -S 1E6 --tight -t "a-value (scaled to a reference 10@+6@+ km@+2@+ area)" 
+ 
+python3 plot_fmd.py ./parameters.txt 30 500 -g -u -o ./figures/
+
