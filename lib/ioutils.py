@@ -35,7 +35,7 @@ class ParameterSet():
         self.b_value_for_correction_term = 0.0  # b-value used to correct the bias of perturbed magnitudes
         self.stat_model_for_durations = "normal" # Define the statistical model for completeness durations: 'normal' or 'uniform'
         self.save_realizations = False
-        self.print_optional_outputs = ['counts', 'densities', 'cells', 'catalogues']  # By default, print all outputs
+        self.print_optional_outputs = ['counts', 'densities', 'polygons', 'catalogues']  # By default, print all outputs
         self.nb_parallel_tasks = None
         self.nb_concentric_subdivisions = 1  # Number of concentric crowns per Voronoi cell (1: no subdivision)
     
@@ -171,7 +171,7 @@ class ParameterSet():
                         print(f'{filename}:: Save results associated with every boostrap sample')
 
                 elif items[0] == 'print_optional_outputs:':
-                    all_outputs = ['counts', 'densities', 'cells', 'polygons', 'catalogues']
+                    all_outputs = ['counts', 'densities', 'diagrams', 'polygons', 'catalogues']
                     # Values separated by spaces, commas or semicolons (any combination, any number):
                     values = [v.lower() for v in re.split(r'[\s,;]+', line.split(':', 1)[1].strip()) if v]
                     if values == ['true']:

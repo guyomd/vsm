@@ -20,3 +20,4 @@ save_bootstrap_realizations: False
 nb_parallel_tasks: 1
 perturb_magnitudes: True
 b_value_to_remove_bias_on_perturbed_magnitudes: 1.0
+nb_concentric_subdivisions: 1

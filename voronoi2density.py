@@ -117,9 +117,9 @@ class VoronoiSmoothingAlgorithm:
                                           cells,
                                           rates[:, col_index],
                                           verbose=verbose)
-                if ('cells' in self.prms.print_optional_outputs) or ('polygons' in self.prms.print_optional_outputs):
+                if ('diagrams' in self.prms.print_optional_outputs) or ('polygons' in self.prms.print_optional_outputs):
                     self.write_output_for_GMT(outputdir,
-                                              f"cells_bin_{bin_index}{suffix}.txt",
+                                              f"voronoi_diagram_bin_{bin_index}{suffix}.txt",
                                               vor_diag,
                                               vor_densities_km2,
                                               verbose=verbose)
