@@ -638,7 +638,7 @@ def load_polygons(polygon_file: str):
             else:
                 coords.append(pt)
     if ip > -1:
-        # If no segment header ('>') found, flush the current list of coordinates in a new Polygon:
+        # Flush the current list of coordinates in a new Polygon:
         polygons.append(Polygon(coords, holes))
     return MultiPolygon(polygons), np.array(zvalues)
 
