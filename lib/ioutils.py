@@ -38,6 +38,7 @@ class ParameterSet():
         self.print_optional_outputs = ['counts', 'densities', 'cells', 'catalogues']  # By default, print all outputs
         self.nb_parallel_tasks = None
         self.subdivide_polygons = False  # Activate/De-activate Voronoi polygon sub-division (centred on the germ)
+        self.subdivision_scheme = 'triangles'
         self.nb_concentric_subdivisions = 4  # Number of concentric crowns per Voronoi cell
     
     def load_settings(self, filename, mandatory_fields=[]) -> None:
@@ -536,8 +537,8 @@ def polygons_to_file(filename, polygons: GeometryCollection, zvalues=None, verbo
             # Holes (e.g. concentric crowns), written as GMT hole segments ("-Ph" flag) following their perimeter:
             for ring in polygons.geoms[i].interiors:
                 fp.write('> -Ph\n')
-            for x, y in ring.coords:
-                fp.write(f'{x}  {y}\n')
+                for x, y in ring.coords:
+                    fp.write(f'{x}  {y}\n')
     if verbose:
         print(f'{filename}:: {n} polygons written')
 

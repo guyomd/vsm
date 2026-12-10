@@ -228,11 +228,11 @@ class VoronoiSmoothingAlgorithm:
                                                           rate_weights,
                                                           germs)  # Must apply on non-subdivided vor_diagram_m
                 vor_diagram_m, weights = subdivide_voronoi_cells(vor_diagram_m, weights, germs)
-                # Completeness duration associated with each polygon (same order as VOR_DIAGRAM_M and WEIGHTS):
-                poly_durations = np.divide(weights,
-                                           rate_weights,
-                                           out = np.full_like(weights, np.inf, dtype=float),
-                                           where = (rate_weights > 0))
+            # Completeness duration associated with each polygon (same order as VOR_DIAGRAM_M and WEIGHTS):
+            poly_durations = np.divide(weights,
+                                       rate_weights,
+                                       out = np.full_like(weights, np.inf, dtype=float),
+                                       where = (rate_weights > 0))
 
         # Compute polygon density per km2:
         vor_densities_km2 = eqdensity_per_polygon(vor_diagram_m,
