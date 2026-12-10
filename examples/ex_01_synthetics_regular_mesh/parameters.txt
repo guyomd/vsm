@@ -19,7 +19,7 @@ mesh_discretization_step: 0.5 deg
 density_scaling_factor: 1000.0
 
 ## Bootstrapping Parameters: ##
-nb_bootstrap_samples: 100
+nb_bootstrap_samples: 0
 save_bootstrap_realizations: True
 nb_parallel_tasks: 10
 perturb_magnitudes: True
@@ -34,4 +34,4 @@ nb_concentric_subdivisions: 1
 skip_ab_if_missing_priors: True
 enable_verbosity: True
 define_completeness_automatically: False
-print_optional_outputs: False
+print_optional_outputs: polygons
