@@ -15,6 +15,58 @@ from lib.ioutils import (ParameterSet,
 from lib.geoutils import select_events, convert_to_EPSG
 
 
+# Defensive programming: nature of the values stored in VSM result files, inferred from the file name.
+# NB: prefixes are tested in order ("da_cells" must be tested before "a_cells").
+FILE_KINDS = [
+    # (file name prefix, kind)
+    ('da_cells', 'not_scalable'),  # Uncertainty on a-values: unchanged by area scaling
+    ('db_cells', 'not_scalable'),
+    ('b_cells', 'not_scalable'),
+    ('mc_cells', 'not_scalable'),
+    ('mmax_cells', 'not_scalable'),
+    ('rho_ab_cells', 'not_scalable'),
+    ('ab_values', 'not_scalable'),
+    ('a_cells', 'log_per_cell'),  # log10 of rates per cell
+    ('rates_per_cell', 'linear_per_cell'),
+    ('counts_per_cell', 'linear_per_cell'),
+    ('gridded_rates_per_cell', 'linear_per_cell'),
+    ('gridded_counts_per_cell', 'linear_per_cell'),
+    ('density_per_time_and_km2', 'linear_density'),  # Per density_scaling_factor km^2
+    ('voronoi_diagram_bin', 'linear_density'),  # Voronoi polygons, density per density_scaling_factor km^2
+    ('gridded_densities', 'linear_density'),
+]
+
+
+def file_kind(filename):
+    """
+    Returns the kind of values stored in a VSM result file: 'log_per_cell', 'linear_per_cell',
+    'linear_density', 'not_scalable' or 'unknown'
+    """
+    basename = os.path.basename(filename)
+    for file_prefix, kind in FILE_KINDS:
+        if basename.startswith(file_prefix):
+            return kind
+    return 'unknown'
+
+
+def check_scaling_options(filename, kind, args):
+    """
+    Raise an error when area-scaling options (-s, -S) are not consistent with the values stored in FILENAME.
+    Both scaling formulas, log10(10^z * ...), require log10 values.
+    """
+    if not (args.scale_to_polygon_area or (args.scale_to_reference_area is not None)):
+        return
+    option = '-s' if args.scale_to_polygon_area else '-S'
+    if kind == 'not_scalable':
+        raise ValueError(f'Option "{option}" not applicable to "{filename}": these values do not depend on cell areas')
+    if (kind in ['linear_per_cell', 'linear_density']) and (not args.logvalues):
+        raise ValueError(f'Option "{option}" requires log10 values, but "{filename}" contains linear values: ' +
+                         'add option "-l" (and "-z" to exclude cells with null values)')
+    if (kind == 'unknown') and (not args.logvalues):
+        print(f'>> WARNING !! Unknown file type for "{filename}": option "{option}" assumes that Z-values are '
+              + 'log10 values (otherwise, add option "-l")')
+
+
 if __name__ == "__main__":
     
     # Read input arguments:
@@ -146,6 +198,8 @@ if __name__ == "__main__":
     for inputfile in args.files:
         print('\n' + inputfile)
         prefix, ext = os.path.splitext(os.path.basename(inputfile))
+        kind = file_kind(inputfile)  # Based on the original file name (not on temporary files)
+        check_scaling_options(inputfile, kind, args)
         tmpfiles = []
 
         # Exclude cells with null Z-values:
@@ -166,6 +220,10 @@ if __name__ == "__main__":
             # Duplicate polygon file:
             tmpfiles.append(prefix + "_l.tmp")
             _, zvalues = load_polygons(inputfile)
+            nonpositive = np.count_nonzero(zvalues <= 0)
+            if nonpositive > 0:
+                print(f'>> WARNING !! {nonpositive} cells with Z-values <= 0 (log10 = -inf or NaN): '
+                      + 'consider options "-z" or "-x"')
             change_zvalue_in_polygon_file(inputfile, tmpfiles[-1], np.log10(zvalues))
             inputfile = tmpfiles[-1]
 
@@ -182,7 +240,7 @@ if __name__ == "__main__":
         if args.scale_to_polygon_area and isinstance(args.scale_to_reference_area, float):
             raise ValueError('Cannot set both options "-s" and "-S" at the same time.')
 
-        if (('rates' in inputfile) or ('counts' in inputfile) or ('a_cells')) and args.scale_to_polygon_area:
+        if (kind in ['linear_per_cell', 'log_per_cell']) and args.scale_to_polygon_area:
             # Scaling not needed because "_rates" are expressed per cell area:
             print(f'>> WARNING !! Values already scaled to polygon areas for "{inputfile}".')
             do_scale_to_polygon_area = False
@@ -207,6 +265,10 @@ if __name__ == "__main__":
             pols, zvalues = load_polygons(inputfile)
             pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
             polareas = np.array([pol.area * (prms.epsg_scaling2km ** 2) for pol in pols_m.geoms])  # in km^2
+            area_term = np.log10(ref_area / polareas)
+            if np.nanstd(zvalues[np.isfinite(zvalues)]) < 0.01 * np.std(area_term):
+                print(f'>> WARNING !! Z-values of "{inputfile}" are almost uniform compared to the area scaling '
+                      + 'term: the map will mainly show cell areas. Check that Z-values are log10 values (option "-l")')
             zvalues = np.log10(np.power(10, zvalues) * ref_area / polareas)
             tmpfiles.append(prefix + "_a.tmp")
             change_zvalue_in_polygon_file(inputfile, tmpfiles[-1], zvalues)
@@ -286,4 +348,4 @@ if __name__ == "__main__":
                 os.remove(file)
     
     
-    
+    
