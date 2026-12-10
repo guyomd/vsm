@@ -12,12 +12,7 @@ from shapely import (MultiLineString,
                      voronoi_polygons,
                      prepare,
                      intersects,
-                     make_valid,
-                     get_num_points,
-                     get_point,
-                     is_closed,
-                     is_empty,
-                     simplify,
+                     make_valid
                      )
 from shapely.ops import transform, polygonize
 from shapely.affinity import scale
@@ -71,90 +66,6 @@ def eqdensity_per_polygon(polygons, weights: np.ndarray, scaling2unit=1.0, log_v
         else:
             values.append(density)
     return np.array(values)
-
-
-def clipped_voronoi_diagram(multi_pt: MultiPoint,
-                            evt_weights: np.ndarray,
-                            bounds: Polygon = None,
-                            convertb4clip = None,
-                            verbose=False):
-    """
-    Compute a clipped Voronoi diagram within the interior of the bounding polygon
-    :param convertb4clip: dict, specify EPSG codes for internal conversion of Voronoi polygons
-        coordinates before clipping, so that conversion to an equal-area is guaranted before 
-        intersecting polygons with the bounding polygon. 
-        Syntax is: convertb4clipping = {'in_epsg': str, 'out_epsg': str}
-    :param verbose: bool, increase verbosity when True (default: False)
-    """
-    assert len(multi_pt.geoms) == len(evt_weights)
-
-    if len(multi_pt.geoms) == 1:
-        # Special case when only 1 epicenter is provided in MULTI_PT:
-        if convertb4clip:
-            polygons = GeometryCollection(geoms=convert_to_EPSG(bounds,
-                                                                in_epsg=convertb4clip['input_epsg'], 
-                                                                out_epsg=convertb4clip['internal_epsg']))
-        else:
-            polygons = GeometryCollection(geoms=[bounds])
-        prepare(polygons)
-        return polygons, evt_weights
-    
-    else:
-        # NB: Voronoi diagram must be computed using equal-area projection
-        polygons = voronoi_polygons(multi_pt, ordered=True)  # Returned polygons ordered as input MULTI_PT vertices
-        assert len(polygons.geoms) == len(multi_pt.geoms)
-        if (bounds is not None) and (not polygons.is_empty):
-            # If necessary, convert to the same CRS than bounds:
-            if convertb4clip:
-                polygons = convert_to_EPSG(polygons, 
-                                           in_epsg=convertb4clip['internal_epsg'], 
-                                           out_epsg=convertb4clip['input_epsg'])
-            
-            # Clip Voronoi polygons within the enclosing boundary polygon:
-            clipped_geoms = []
-            weights = []
-            for j, p in enumerate(polygons.geoms):
-                if not p.is_valid:
-                    # Simplify Polygon when it intersects itself:
-                    if verbose:
-                        print('WARNING: Make polygon valid in method "clipped_voronoi_diagram()"')
-                    p = make_valid(p)
-
-                if intersects(p, bounds):
-                    inter = intersection(p, bounds)
-                    if isinstance(inter, Polygon):
-                        clipped_geoms.append(inter)
-                        weights.append(evt_weights[j])
-                    elif isinstance(inter, MultiPolygon):
-                        # Handles the situation when a Voronoi polygon is divided
-                        # into several sub-polygons after intersection,
-                        # then distribute the event weight (or count) over all sub-polygons:
-                        nsub = len(inter.geoms)
-                        if verbose:
-                            print(f'WARNING (verbosity on): Voronoi polygon sub-divided into {nsub} parts after intersection')
-                            #print(f'\t{inter}')
-                        areas = np.array([inter.geoms[i].area for i in range(nsub)])
-                        total_area = areas.sum()
-                        for i in range(nsub):
-                            clipped_geoms.append(inter.geoms[i])
-                            weights.append(evt_weights[j] * areas[i] / total_area)
-                elif verbose:
-                    print(f'WARNING (verbosity on): Skipping polygon --> Empty intersection with bounds:\t{p}')
-            weights = np.array(weights)
-            clipped_geoms = GeometryCollection(geoms=clipped_geoms)
-            
-            # If necessary, convert backwards:
-            if convertb4clip:
-                clipped_geoms = convert_to_EPSG(clipped_geoms, 
-                                                in_epsg=convertb4clip['input_epsg'], 
-                                                out_epsg=convertb4clip['internal_epsg'])
-                clipped_geoms = GeometryCollection(geoms=clipped_geoms)
-            prepare(clipped_geoms)  # In-place geom preparation for performance improvement
-            return clipped_geoms, weights
-        
-        else:
-            prepare(polygons)  # In-place geom preparation for performance improvement
-            return polygons, evt_weights
 
 
 def build_mesh(bounds: Polygon, step: float, scaling2unit: float = 1.0):
@@ -331,50 +242,6 @@ def random_locations_from_ellipsoid(x_km, y_km, semi_major_axis_len, semi_minor_
     return rv[:, 0], rv[:, 1]
 
 
-def reorder_germs(diagram: GeometryCollection, germs: MultiPoint):
-    """
-    Reorder germs in the same order than Voronoi polygon.
-    Set germ to None when no germ can be associated with a polygon.
-
-    :param diagram: shapely.GeometryCollection instance, Voronoi diagram
-    :param germs: shapely.MultiPoint instance, Germs of Voronoi polygons
-    """
-    ordered_germs = list()
-    for polygon in diagram.geoms:
-        germ = Point()  # Empty geometry
-        for pt in germs.geoms:
-            if pt.within(polygon):
-                germ = pt
-                break
-        ordered_germs.append(germ)
-    return GeometryCollection(ordered_germs)
-
-
-def polygon2triangles(polygon: Polygon, germ: Point):
-    """
-    Subdivide a polygon with N vertices into a collection of triangles all sharing the input germ as a common vertex,
-    and using each two consecutive vertices of the input polygon
-
-    :param polygon: shapely.Polygon instance, Voronoi polygon
-    :param germ: shapely.Point instance, Germ of the Voronoi polygon
-    """
-    if is_closed(polygon.exterior):
-        ntri = get_num_points(polygon.exterior) - 1  # Do not account for repeated last point
-    else:
-        ntri = get_num_points(polygon.exterior)
-    triangles = list()
-    weights = list()
-    for i in range(ntri):
-        if i == ntri - 1:
-            tripts = get_point(polygon.exterior, [i, 0]).tolist()
-        else:
-            tripts = get_point(polygon.exterior, [i, i + 1]).tolist()
-        tripts.append(germ)
-        triangles.append(Polygon(tripts))
-        weights.append(1.0 / ntri)  # Distribute uniform weight over each of the NTRI sub-triangles
-    return triangles, np.array(weights)
-
-
 def polygon2crowns(polygon: Polygon, germ: Point, n: int):
     """
     Subdivide a polygon into N concentric crowns, obtained by scaling the polygon around the germ
@@ -391,6 +258,8 @@ def polygon2crowns(polygon: Polygon, germ: Point, n: int):
     """
     if n < 1:
         raise ValueError(f'Number of concentric subdivisions must be at least 1 (not {n})')
+    if n == 1:
+        return [polygon], np.ones(1)
     scaled = [scale(polygon, xfact=1 - i / n, yfact=1 - i / n, origin=germ) for i in range(n)]
     crowns = [scaled[i].difference(scaled[i + 1]) for i in range(n - 1)] + [scaled[-1]]
     return crowns, np.full(n, 1.0 / n)
@@ -413,14 +282,15 @@ def polygonal_parts(geom):
     return []
 
 
-def concentric_clipped_voronoi_diagram(multi_pt: MultiPoint,
+def clipped_voronoi_diagram(multi_pt: MultiPoint,
                                        evt_weights: np.ndarray,
-                                       bounds: Polygon,
-                                       n: int,
+                                       bounds: Polygon = None,
+                                       n: int = 1,
                                        verbose=False):
     """
     Compute a Voronoi diagram whose cells are subdivided into N concentric crowns centred on their germ,
-    then clipped within the bounding polygon.
+    then clipped within the bounding polygon. With N = 1, cells are not subdivided (simple clipped
+    Voronoi diagram).
 
     Order of operations, for each germ j:
       1. Voronoi cell of germ j (voronoi_polygons(..., ordered=True), so that cell j <-> germ j),
@@ -430,22 +300,22 @@ def concentric_clipped_voronoi_diagram(multi_pt: MultiPoint,
       3. subdivision into N crowns (see polygon2crowns()),
       4. intersection of each crown with BOUNDS (possibly non-convex), and split into Polygon parts,
       5. weights: each part keeps the density of its crown, and weights of all parts are renormalised so
-         that their sum equals evt_weights[j] (same convention as clipped_voronoi_diagram(), where a
-         clipped cell keeps the whole event weight).
+         that their sum equals evt_weights[j] (i.e. a clipped cell keeps the whole event weight; when a
+         cell is split into several parts, its weight is distributed proportionally to their areas).
 
     :param multi_pt: shapely.MultiPoint, germs (epicenters), in an equal-area CRS
     :param evt_weights: numpy.ndarray, weight of each germ
-    :param bounds: shapely.Polygon, bounding polygon (same CRS as MULTI_PT)
-    :param n: int, number of concentric crowns per cell
+    :param bounds: shapely.Polygon, bounding polygon (same CRS as MULTI_PT). If None, no clipping
+    :param n: int, number of concentric crowns per cell (default: 1, i.e. no subdivision)
     :param verbose: bool, increase verbosity when True (default: False)
     :return: (shapely.GeometryCollection of Polygons, numpy.ndarray of weights,
               numpy.ndarray of germ indices, i.e. index in MULTI_PT of the germ of each polygon)
     """
     assert len(multi_pt.geoms) == len(evt_weights)
-    if bounds is None:
-        raise ValueError('Concentric subdivision of Voronoi cells requires a bounding polygon')
-    hull = bounds.convex_hull
+    hull = bounds.convex_hull if bounds is not None else None
     if len(multi_pt.geoms) == 1:
+        if hull is None:
+            raise ValueError('A bounding polygon is required when a single epicenter is provided')
         cells = [hull]
     else:
         cells = list(voronoi_polygons(multi_pt, ordered=True, extend_to=hull).geoms)
@@ -457,9 +327,10 @@ def concentric_clipped_voronoi_diagram(multi_pt: MultiPoint,
     for j, (cell, germ) in enumerate(zip(cells, multi_pt.geoms)):
         if not cell.is_valid:
             if verbose:
-                print('WARNING: Make polygon valid in method "concentric_clipped_voronoi_diagram()"')
+                print('WARNING: Make polygon valid in method "clipped_voronoi_diagram()"')
             cell = make_valid(cell)
-        cell = intersection(cell, hull)
+        if hull is not None:
+            cell = intersection(cell, hull)
         if cell.is_empty or cell.area <= 0:
             if verbose:
                 print(f'WARNING (verbosity on): Skipping germ {j} --> Empty intersection with bounds')
@@ -470,7 +341,8 @@ def concentric_clipped_voronoi_diagram(multi_pt: MultiPoint,
         for crown, frac in zip(crowns, fractions):
             if crown.area <= 0:
                 continue
-            for part in polygonal_parts(intersection(crown, bounds)):  # NB: Refine intersection with the bounds this time (not the hull)
+            clipped = intersection(crown, bounds) if bounds is not None else crown  # NB: True bounds this time (not the hull)
+            for part in polygonal_parts(clipped):
                 parts.append(part)
                 part_weights.append(frac * part.area / crown.area)  # Keep the density of the crown
         total = np.sum(part_weights)
@@ -485,31 +357,3 @@ def concentric_clipped_voronoi_diagram(multi_pt: MultiPoint,
     geoms = GeometryCollection(geoms)
     prepare(geoms)  # In-place geom preparation for performance improvement
     return geoms, np.array(weights), np.array(germ_index, dtype=int)
-
-def subdivide_voronoi_cells(diagram: GeometryCollection, weights: np.ndarray, germs: GeometryCollection):
-    """
-    Returns a MultiPolygon object consisting in a collection of Voronoi cells subdivided into triangles
-
-    :param diagram: shapely.GeometryCollection instance, Voronoi diagram
-    :param weights: numpy.ndarray instance, earthquake count for each Voronoi polygon (can be less than 1 if polygon was
-    split before)
-    :param germs: shapely.GeometryCollection instance, Germs of Voronoi polygons. Must be in the same order than DIAGRAM!
-    """
-    subdivided_diagram = list()
-    subdivided_weights = list()
-    for polygon, germ, w in zip(diagram.geoms, germs.geoms, weights):
-        if is_empty(germ):
-            # May happen when Voronoi polygon were split before, in this case cancel subdivision for the polygon:
-            subdivided_diagram.append(polygon)
-            subdivided_weights.append(w)
-        else:
-            # First, simplify polygons, mainly aimed at removing interpolated points along domain boundaries:
-            pol = simplify(polygon, polygon.exterior.length / 1000)
-            triangles, triweights = polygon2triangles(pol, germ)
-            for tri, wtri in zip(triangles, triweights):
-                subdivided_diagram.append(tri)
-                subdivided_weights.append(wtri * w)
-    return GeometryCollection(subdivided_diagram), np.array(subdivided_weights)
-
-
-

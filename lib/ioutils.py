@@ -37,9 +37,7 @@ class ParameterSet():
         self.save_realizations = False
         self.print_optional_outputs = ['counts', 'densities', 'cells', 'catalogues']  # By default, print all outputs
         self.nb_parallel_tasks = None
-        self.subdivide_polygons = False  # Activate/De-activate Voronoi polygon sub-division (centred on the germ)
-        self.subdivision_scheme = 'triangles'
-        self.nb_concentric_subdivisions = 4  # Number of concentric crowns per Voronoi cell
+        self.nb_concentric_subdivisions = 1  # Number of concentric crowns per Voronoi cell (1: no subdivision)
     
     def load_settings(self, filename, mandatory_fields=[]) -> None:
         """
@@ -194,20 +192,6 @@ class ParameterSet():
                         print(f'{filename}:: Use {self.nb_parallel_tasks} parallel tasks')
                     else:
                         self.nb_parallel_tasks = None  # Defensive programming
-
-                elif items[0] == 'subdivide_polygons:':
-                    # Authorized values: False, True (= triangles, for backward compatibility), triangles, concentric
-                    value = items[1].strip().lower()
-                    if value == 'false':
-                        self.subdivide_polygons = False
-                        print(f'{filename}:: De-activated Voronoi polygon subdivision')
-                    elif value in ['true', 'triangles', 'concentric']:
-                        self.subdivide_polygons = True
-                        self.subdivision_scheme = 'concentric' if value == 'concentric' else 'triangles'
-                        print(f'{filename}:: Subdivides Voronoi polygons ({self.subdivision_scheme})')
-                    else:
-                        raise ValueError(f'{filename}:: Authorized values for "subdivide_polygons" are ' +
-                                         f'False, True, triangles or concentric (not "{items[1].strip()}")')
 
                 elif items[0] == 'nb_concentric_subdivisions:':
                     self.nb_concentric_subdivisions = int(items[1])
