@@ -30,6 +30,7 @@ law_for_durations: uniform
 b_value_to_remove_bias_on_perturbed_magnitudes: 1.0
 
 ## Other Configuration Parameters: ##
+nb_concentric_subdivisions: 1
 skip_ab_if_missing_priors: True
 enable_verbosity: True
 define_completeness_automatically: False
