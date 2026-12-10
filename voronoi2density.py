@@ -22,7 +22,8 @@ from lib.geoutils import (convert_to_EPSG,
                           interpolate_polygon_coords,
                           random_locations_from_ellipsoid,
                           subdivide_voronoi_cells,
-                          reorder_germs)
+                          reorder_germs,
+                          concentric_clipped_voronoi_diagram)
 
 
 class VoronoiSmoothingAlgorithm:
@@ -177,6 +178,7 @@ class VoronoiSmoothingAlgorithm:
                 print(f">> bin {index}: Skip bin, requires at least 1 epicenter")
             return None
 
+        """
         # Compute clipped Voronoi diagram using the internal CRS:
         vor_diagram_m, weights = clipped_voronoi_diagram(mp_epic_bin, w_bin, bounds_m,
                                                          verbose=self.prms.is_verbose)
@@ -198,6 +200,39 @@ class VoronoiSmoothingAlgorithm:
         poly_durations = np.divide(weights, rate_weights,
                                    out = np.full_like(weights, np.inf, dtype=float),
                                    where = (rate_weights > 0))
+        """
+        if self.prms.subdivide_polygons and (self.prms.subdivision_scheme == 'concentric'):
+            # Voronoi cells subdivided into concentric crowns centred on their germ, BEFORE clipping by bounds,
+            # each sub-polygon keeping the index of its germ (event of the current bin):
+            vor_diagram_m, weights, germ_index = concentric_clipped_voronoi_diagram(mp_epic_bin,
+                                                                                    w_bin,
+                                                                                    bounds_m,
+                                                                                    self.prms.nb_concentric_subdivisions,
+                                                                                    verbose = self.prms.is_verbose)
+            # Completeness duration of each polygon = duration of its germ:
+            poly_durations = d_bin[germ_index]
+        else:
+            vor_diagram_m, weights = clipped_voronoi_diagram(mp_epic_bin, w_bin, bounds_m,
+                                                             verbose = self.prms.is_verbose)
+            # Rate weights (weight / duration) undergo the same clipping (and subdivision) as the weights, so that
+            # each clipped polygon keeps the completeness duration of its own germ (event of the current bin):
+            _, rate_weights = clipped_voronoi_diagram(mp_epic_bin,
+                                                      w_bin / d_bin,
+                                                      bounds_m,
+                                                      verbose = self.prms.is_verbose)
+
+            # If requested, sub-divide Voronoi cells in triangles:
+            if self.prms.subdivide_polygons:
+                germs = reorder_germs(vor_diagram_m, mp_epic_bin)
+                _, rate_weights = subdivide_voronoi_cells(vor_diagram_m,
+                                                          rate_weights,
+                                                          germs)  # Must apply on non-subdivided vor_diagram_m
+                vor_diagram_m, weights = subdivide_voronoi_cells(vor_diagram_m, weights, germs)
+                # Completeness duration associated with each polygon (same order as VOR_DIAGRAM_M and WEIGHTS):
+                poly_durations = np.divide(weights,
+                                           rate_weights,
+                                           out = np.full_like(weights, np.inf, dtype=float),
+                                           where = (rate_weights > 0))
 
         # Compute polygon density per km2:
         vor_densities_km2 = eqdensity_per_polygon(vor_diagram_m,

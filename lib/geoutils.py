@@ -20,6 +20,7 @@ from shapely import (MultiLineString,
                      simplify,
                      )
 from shapely.ops import transform, polygonize
+from shapely.affinity import scale
 from shapely.strtree import STRtree
 from shapely.errors import GEOSException
 
@@ -373,6 +374,117 @@ def polygon2triangles(polygon: Polygon, germ: Point):
         weights.append(1.0 / ntri)  # Distribute uniform weight over each of the NTRI sub-triangles
     return triangles, np.array(weights)
 
+
+def polygon2crowns(polygon: Polygon, germ: Point, n: int):
+    """
+    Subdivide a polygon into N concentric crowns, obtained by scaling the polygon around the germ
+    with factors 1, (n-1)/n, ..., 1/n. The innermost crown is the smallest scaled polygon.
+    Each crown receives the same fraction 1/N of the polygon weight, so that the density decreases
+    from the germ towards the polygon edges (ratio 2N-1 between innermost and outermost crowns).
+    NB: crowns are nested only if POLYGON is star-shaped with respect to GERM (e.g. convex polygon
+    containing GERM, such as a Voronoi cell).
+
+    :param polygon: shapely.Polygon instance, Voronoi polygon (convex, containing GERM)
+    :param germ: shapely.Point instance, Germ of the Voronoi polygon
+    :param n: int, number of concentric crowns (n >= 1)
+    :return: (list of crown geometries ordered from outermost to innermost, numpy.ndarray of weight fractions)
+    """
+    if n < 1:
+        raise ValueError(f'Number of concentric subdivisions must be at least 1 (not {n})')
+    scaled = [scale(polygon, xfact=1 - i / n, yfact=1 - i / n, origin=germ) for i in range(n)]
+    crowns = [scaled[i].difference(scaled[i + 1]) for i in range(n - 1)] + [scaled[-1]]
+    return crowns, np.full(n, 1.0 / n)
+
+
+def polygonal_parts(geom):
+    """
+    Returns the list of Polygon parts (with strictly positive area) of any shapely geometry.
+    Points and lines produced by intersections are discarded.
+    """
+    if geom.is_empty:
+        return []
+    if isinstance(geom, Polygon):
+        return [geom] if geom.area > 0 else []
+    if isinstance(geom, (MultiPolygon, GeometryCollection)):
+        parts = []
+        for g in geom.geoms:
+            parts.extend(polygonal_parts(g))
+        return parts
+    return []
+
+
+def concentric_clipped_voronoi_diagram(multi_pt: MultiPoint,
+                                       evt_weights: np.ndarray,
+                                       bounds: Polygon,
+                                       n: int,
+                                       verbose=False):
+    """
+    Compute a Voronoi diagram whose cells are subdivided into N concentric crowns centred on their germ,
+    then clipped within the bounding polygon.
+
+    Order of operations, for each germ j:
+      1. Voronoi cell of germ j (voronoi_polygons(..., ordered=True), so that cell j <-> germ j),
+      2. intersection with the CONVEX HULL of BOUNDS: the cell stays convex and contains its germ, so
+         that scaled polygons are nested. This also removes the artificial frame added by GEOS around
+         cells located on the convex hull of the germs,
+      3. subdivision into N crowns (see polygon2crowns()),
+      4. intersection of each crown with BOUNDS (possibly non-convex), and split into Polygon parts,
+      5. weights: each part keeps the density of its crown, and weights of all parts are renormalised so
+         that their sum equals evt_weights[j] (same convention as clipped_voronoi_diagram(), where a
+         clipped cell keeps the whole event weight).
+
+    :param multi_pt: shapely.MultiPoint, germs (epicenters), in an equal-area CRS
+    :param evt_weights: numpy.ndarray, weight of each germ
+    :param bounds: shapely.Polygon, bounding polygon (same CRS as MULTI_PT)
+    :param n: int, number of concentric crowns per cell
+    :param verbose: bool, increase verbosity when True (default: False)
+    :return: (shapely.GeometryCollection of Polygons, numpy.ndarray of weights,
+              numpy.ndarray of germ indices, i.e. index in MULTI_PT of the germ of each polygon)
+    """
+    assert len(multi_pt.geoms) == len(evt_weights)
+    if bounds is None:
+        raise ValueError('Concentric subdivision of Voronoi cells requires a bounding polygon')
+    hull = bounds.convex_hull
+    if len(multi_pt.geoms) == 1:
+        cells = [hull]
+    else:
+        cells = list(voronoi_polygons(multi_pt, ordered=True, extend_to=hull).geoms)
+        assert len(cells) == len(multi_pt.geoms)
+
+    geoms = []
+    weights = []
+    germ_index = []
+    for j, (cell, germ) in enumerate(zip(cells, multi_pt.geoms)):
+        if not cell.is_valid:
+            if verbose:
+                print('WARNING: Make polygon valid in method "concentric_clipped_voronoi_diagram()"')
+            cell = make_valid(cell)
+        cell = intersection(cell, hull)
+        if cell.is_empty or cell.area <= 0:
+            if verbose:
+                print(f'WARNING (verbosity on): Skipping germ {j} --> Empty intersection with bounds')
+            continue
+        crowns, fractions = polygon2crowns(cell, germ, n)
+        parts = []
+        part_weights = []
+        for crown, frac in zip(crowns, fractions):
+            if crown.area <= 0:
+                continue
+            for part in polygonal_parts(intersection(crown, bounds)):  # NB: Refine intersection with the bounds this time (not the hull)
+                parts.append(part)
+                part_weights.append(frac * part.area / crown.area)  # Keep the density of the crown
+        total = np.sum(part_weights)
+        if total <= 0:
+            if verbose:
+                print(f'WARNING (verbosity on): Skipping germ {j} --> Empty intersection with bounds')
+            continue
+        for part, pw in zip(parts, part_weights):
+            geoms.append(part)
+            weights.append(evt_weights[j] * pw / total)  # Sum over parts equals evt_weights[j]
+            germ_index.append(j)
+    geoms = GeometryCollection(geoms)
+    prepare(geoms)  # In-place geom preparation for performance improvement
+    return geoms, np.array(weights), np.array(germ_index, dtype=int)
 
 def subdivide_voronoi_cells(diagram: GeometryCollection, weights: np.ndarray, germs: GeometryCollection):
     """

@@ -37,7 +37,8 @@ class ParameterSet():
         self.save_realizations = False
         self.print_optional_outputs = ['counts', 'densities', 'cells', 'catalogues']  # By default, print all outputs
         self.nb_parallel_tasks = None
-        self.subdivide_polygons = False  # Activate/De-activate Voronoi polygon sub-division into triangles using the germ as a common vertex
+        self.subdivide_polygons = False  # Activate/De-activate Voronoi polygon sub-division (centred on the germ)
+        self.nb_concentric_subdivisions = 4  # Number of concentric crowns per Voronoi cell
     
     def load_settings(self, filename, mandatory_fields=[]) -> None:
         """
@@ -194,11 +195,24 @@ class ParameterSet():
                         self.nb_parallel_tasks = None  # Defensive programming
 
                 elif items[0] == 'subdivide_polygons:':
-                    self.subdivide_polygons = (items[1].strip().lower() == 'true')
-                    if self.subdivide_polygons :
-                        print(f'{filename}:: Subdivides Voronoi polygons in triangles')
+                    # Authorized values: False, True (= triangles, for backward compatibility), triangles, concentric
+                    value = items[1].strip().lower()
+                    if value == 'false':
+                        self.subdivide_polygons = False
+                        print(f'{filename}:: De-activated Voronoi polygon subdivision')
+                    elif value in ['true', 'triangles', 'concentric']:
+                        self.subdivide_polygons = True
+                        self.subdivision_scheme = 'concentric' if value == 'concentric' else 'triangles'
+                        print(f'{filename}:: Subdivides Voronoi polygons ({self.subdivision_scheme})')
                     else:
-                        print(f'{filename}:: De-activated Voronoi polygon subdivision in triangles')
+                        raise ValueError(f'{filename}:: Authorized values for "subdivide_polygons" are ' +
+                                         f'False, True, triangles or concentric (not "{items[1].strip()}")')
+
+                elif items[0] == 'nb_concentric_subdivisions:':
+                    self.nb_concentric_subdivisions = int(items[1])
+                    if self.nb_concentric_subdivisions < 1:
+                        raise ValueError(f'{filename}:: "nb_concentric_subdivisions" must be at least 1')
+                    print(f'{filename}:: Number of concentric subdivisions per Voronoi polygon: {self.nb_concentric_subdivisions}')
 
                 elif (not items[0].startswith('#')) and (not items[0].startswith(' ')) and (len(items[0]) > 0):
                     # Print warning message for other un-commented lines:
@@ -519,6 +533,11 @@ def polygons_to_file(filename, polygons: GeometryCollection, zvalues=None, verbo
                 fp.write(f'> Pol {i + 1:d}: \n')
             for x, y in polygons.geoms[i].exterior.coords:
                 fp.write(f'{x}  {y}\n')
+            # Holes (e.g. concentric crowns), written as GMT hole segments ("-Ph" flag) following their perimeter:
+            for ring in polygons.geoms[i].interiors:
+                fp.write('> -Ph\n')
+            for x, y in ring.coords:
+                fp.write(f'{x}  {y}\n')
     if verbose:
         print(f'{filename}:: {n} polygons written')
 
@@ -591,28 +610,35 @@ def load_polygons(polygon_file: str):
     polygons = list()
     zvalues = list()
     ip = -1
+    coords = list()  # Perimeter of the current polygon
+    holes = list()  # Holes of the current polygon (segments flagged by "-Ph")
     for i in range(nl):
         if lines[i].startswith('#'):
             continue
+        elif lines[i].startswith('>') and ('-Ph' in lines[i]):
+            # Hole segment, attached to the current polygon:
+            holes.append(list())
         elif lines[i].startswith('>'):
             ip += 1
             if ip > 0:
                 # If not the first polygon, flush the current list of coordinates in a new Polygon:
-                polygons.append(Polygon(coords))
+                polygons.append(Polygon(coords, holes))
             coords = list()
+            holes = list()
             if lines[i].startswith('> Pol'): # Internal polygon numbering format
                 parts = lines[i].split('-Z')
                 zvalues.append(float(parts[1]))
             else:  # No polygon numbering
                 zvalues.append(None)
         else:
-            pt = Point([u for u in map(float, lines[i].rstrip().split())])  # Point((lon, lat))
-            coords.append(pt)
-
+            pt = [u for u in map(float, lines[i].rstrip().split())]  # (lon, lat)
+            if holes:
+                holes[-1].append(pt)
+            else:
+                coords.append(pt)
     if ip > -1:
         # If no segment header ('>') found, flush the current list of coordinates in a new Polygon:
-        polygons.append(Polygon(coords))
-
+        polygons.append(Polygon(coords, holes))
     return MultiPolygon(polygons), np.array(zvalues)
 
 
