@@ -78,9 +78,6 @@ if __name__ == "__main__":
     inputfile = os.path.join(prms.output_dir, 'gridded_rates_per_cell.txt')
     print(f'>> INPUT: Load rates from file {inputfile}')
     estim = TruncatedGRestimator()
-    # --> Rescale counts/densities at individual cell areas:
-    pols, _ = load_polygons(os.path.join(prms.output_dir, 'rates_per_cell_bin_1.txt'))
-    pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
     estim.load_rates(inputfile)
     estim.load_bins(prms.bins_file)
     minmags = estim.bins['mins']
@@ -167,4 +164,4 @@ if __name__ == "__main__":
         
             
 
-    
+    
