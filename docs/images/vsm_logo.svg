@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" width="640" height="220">
+  <title>VSM - Voronoi-based Seismicity Models</title>
+  <g transform="translate(110,110)">
+    <path d="M25.03,-29.58 L67.33,-56.65 L93.46,-35.55 L94.15,-33.69 L94.95,-31.37 L95.69,-29.03 L96.38,-26.67 L97.00,-24.30 L97.57,-21.91 L98.08,-19.51 L98.37,-17.95 L90.92,10.21 L37.61,13.76 Z " fill="#5b9fe8" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-0.76,-40.95 L-6.88,-82.58 L10.64,-99.43 L12.24,-99.25 L14.67,-98.92 L17.10,-98.53 L19.51,-98.08 L21.91,-97.57 L24.30,-97.00 L26.67,-96.38 L29.03,-95.69 L31.37,-94.95 L33.69,-94.15 L35.99,-93.30 L38.27,-92.39 L40.52,-91.42 L42.76,-90.40 L44.96,-89.32 L47.14,-88.19 L49.29,-87.01 L51.41,-85.77 L53.50,-84.49 L55.56,-83.15 L57.58,-81.76 L59.57,-80.32 L61.52,-78.83 L63.44,-77.30 L65.32,-75.72 L66.86,-74.36 L67.33,-56.65 L25.03,-29.58 Z " fill="#8dbcf0" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-73.76,-67.51 L-72.42,-68.95 L-70.71,-70.71 L-68.95,-72.42 L-67.16,-74.10 L-65.32,-75.72 L-63.44,-77.30 L-61.52,-78.83 L-59.57,-80.32 L-57.58,-81.76 L-55.56,-83.15 L-53.50,-84.49 L-51.41,-85.77 L-49.29,-87.01 L-47.14,-88.19 L-44.96,-89.32 L-42.76,-90.40 L-40.52,-91.42 L-39.24,-91.97 L-6.88,-82.58 L-0.76,-40.95 L-34.02,-19.16 L-74.44,-43.11 Z " fill="#3f8be3" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-34.02,-19.16 L-36.16,18.26 L-78.67,36.09 L-97.07,24.02 L-97.57,21.91 L-98.08,19.51 L-98.53,17.10 L-98.92,14.67 L-99.25,12.24 L-99.52,9.80 L-99.73,7.36 L-99.88,4.91 L-99.97,2.45 L-100.00,-0.00 L-99.97,-2.45 L-99.88,-4.91 L-99.73,-7.36 L-99.52,-9.80 L-99.25,-12.24 L-98.92,-14.67 L-98.53,-17.10 L-98.08,-19.51 L-97.57,-21.91 L-97.00,-24.30 L-96.38,-26.67 L-96.09,-27.65 L-74.44,-43.11 Z " fill="#a9cdf4" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-36.16,18.26 L-7.77,39.79 L-22.87,94.53 L-26.13,96.52 L-26.67,96.38 L-29.03,95.69 L-31.37,94.95 L-33.69,94.15 L-35.99,93.30 L-38.27,92.39 L-40.52,91.42 L-42.76,90.40 L-44.96,89.32 L-47.14,88.19 L-49.29,87.01 L-51.41,85.77 L-53.50,84.49 L-55.56,83.15 L-57.58,81.76 L-59.57,80.32 L-61.52,78.83 L-63.44,77.30 L-65.32,75.72 L-67.16,74.10 L-68.95,72.42 L-70.71,70.71 L-72.42,68.95 L-74.10,67.16 L-75.72,65.32 L-77.30,63.44 L-77.89,62.70 L-78.67,36.09 Z " fill="#6eaaeb" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-7.77,39.79 L24.98,33.60 L55.50,83.19 L53.50,84.49 L51.41,85.77 L49.29,87.01 L47.14,88.19 L44.96,89.32 L42.76,90.40 L40.52,91.42 L38.27,92.39 L35.99,93.30 L33.69,94.15 L31.37,94.95 L29.03,95.69 L26.67,96.38 L24.30,97.00 L21.91,97.57 L19.51,98.08 L17.10,98.53 L14.67,98.92 L12.24,99.25 L9.80,99.52 L7.36,99.73 L4.91,99.88 L2.45,99.97 L0.00,100.00 L-1.05,99.99 L-22.87,94.53 Z " fill="#8dbcf0" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M24.98,33.60 L37.61,13.76 L90.92,10.21 L97.82,20.73 L97.57,21.91 L97.00,24.30 L96.38,26.67 L95.69,29.03 L94.95,31.37 L94.15,33.69 L93.30,35.99 L92.39,38.27 L91.42,40.52 L90.40,42.76 L89.32,44.96 L88.19,47.14 L87.01,49.29 L85.77,51.41 L84.49,53.50 L83.15,55.56 L81.76,57.58 L80.32,59.57 L78.83,61.52 L77.30,63.44 L75.72,65.32 L74.10,67.16 L72.42,68.95 L70.71,70.71 L68.95,72.42 L67.16,74.10 L65.32,75.72 L63.44,77.30 L61.52,78.83 L59.57,80.32 L57.58,81.76 L55.56,83.15 L55.50,83.19 Z " fill="#4b94e6" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-0.76,-40.95 L25.03,-29.58 L37.61,13.76 L24.98,33.60 L-7.77,39.79 L-36.16,18.26 L-34.02,-19.16 Z " fill="#257de0" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M-0.57,-30.71 L18.77,-22.18 L28.21,10.32 L18.74,25.20 L-5.83,29.85 L-27.12,13.69 L-25.51,-14.37 Z " fill="#1a62b8" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M-0.38,-20.48 L12.51,-14.79 L18.80,6.88 L12.49,16.80 L-3.89,19.90 L-18.08,9.13 L-17.01,-9.58 Z " fill="#124d93" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M-0.19,-10.24 L6.26,-7.39 L9.40,3.44 L6.25,8.40 L-1.94,9.95 L-9.04,4.56 L-8.50,-4.79 Z " fill="#0b3a6e" stroke="#ffffff" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="62.0" cy="-18.0" r="5.5" fill="#eb6311" stroke="#ffffff" stroke-width="2"/>
+    <circle cx="30.0" cy="-68.0" r="5.5" fill="#eb6311" stroke="#ffffff" stroke-width="2"/>
+    <circle cx="-38.0" cy="-58.0" r="5.5" fill="#eb6311" stroke="#ffffff" stroke-width="2"/>
+    <circle cx="-70.0" cy="-4.0" r="5.5" fill="#eb6311" stroke="#ffffff" stroke-width="2"/>
+    <circle cx="-44.0" cy="58.0" r="5.5" fill="#eb6311" stroke="#ffffff" stroke-width="2"/>
+    <circle cx="14.0" cy="74.0" r="5.5" fill="#eb6311" stroke="#ffffff" stroke-width="2"/>
+    <circle cx="66.0" cy="42.0" r="5.5" fill="#eb6311" stroke="#ffffff" stroke-width="2"/>
+    <circle cx="0" cy="0" r="9" fill="#eb6311" stroke="#ffffff" stroke-width="2.5"/>
+    <circle cx="0" cy="0" r="98.5" fill="none" stroke="#0b3a6e" stroke-width="3"/>
+  </g>
+  <text x="240" y="128" font-family="Montserrat, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="104" font-weight="800" letter-spacing="6" fill="#0b3a6e">VSM</text>
+  <rect x="244" y="146" width="56" height="6" rx="3" fill="#eb6311"/>
+  <text x="242" y="182" font-family="'Segoe UI', Helvetica, Arial, sans-serif" font-size="21.5" font-weight="500" fill="#4a5a6e" letter-spacing="0.4">Voronoi-based Seismicity Models</text>
+</svg>
