@@ -62,7 +62,7 @@ values = np.loadtxt("results/gridded_rates_per_cell.txt", delimiter=";")   # sha
 | File | Written | Format | Content | Unit |
 |---|---|---|---|---|
 | `gridded_rates_per_cell.txt` | always | grid table | Rate of each cell for every bin | events per time unit, in the cell |
-| `rates_per_cell_bin_<ID>.txt` | always, for each non-empty bin | GMT | Same, one file per bin | idem |
+| `rates_per_cell_bin_<ID>.txt` | always, for every bin | GMT | Same, one file per bin | idem |
 | `gridded_counts_per_cell.txt` | `counts` | grid table | Number of events (sum of weights) attributed to each cell | events |
 | `counts_per_cell_bin_<ID>.txt` | `counts` | GMT | idem, per bin | events |
 | `gridded_densities_per_time_and_km2.txt` | `densities` | grid table | Rate divided by the cell area | events per time unit per `density_scaling_factor` km² |
@@ -70,7 +70,8 @@ values = np.loadtxt("results/gridded_rates_per_cell.txt", delimiter=";")   # sha
 | `voronoi_diagram_bin_<ID>.txt` | `diagrams` (or `polygons`) | GMT | Clipped Voronoi diagram of the bin (one polygon per crown when `nb_concentric_subdivisions > 1`); Z = weight / area. **Polygons, not mesh cells.** | events per `density_scaling_factor` km² (not divided by durations) |
 
 "Written" refers to the words of `print_optional_outputs`. Cells whose centroid lies outside the bounds have
-zero values. Per-bin GMT files are not written for bins without any event.
+zero values. A bin without any event gets per-bin rate files (and count and density files when requested)
+filled with zeros, but no `voronoi_diagram_bin_<ID>.txt`.
 
 ### With bootstrap (`nb_bootstrap_samples: K > 0`)
 
@@ -83,8 +84,7 @@ In `<output>/` (mean and standard deviation over the K realisations; standard de
 | `gridded_counts_per_cell.txt`, `gridded_counts_per_cell_std.txt`, `counts_per_cell_bin_<k>.txt`, `counts_per_cell_std_bin_<k>.txt` | `counts` | Mean and standard deviation of the counts |
 | `gridded_densities_per_time_and_km2.txt`, `gridded_densities_per_time_and_km2_std.txt`, `density_per_time_and_km2_bin_<k>.txt`, `density_per_time_and_km2_std_bin_<k>.txt` | `densities` | Mean and standard deviation of the densities |
 
-Here `<k>` is the **position** of the bin in the bins file (1, 2, ...), which equals the ID when IDs are
-1, 2, 3...
+Here `<k>` is the bin ID, as without bootstrap.
 
 In `<output>/bootstrap/`, for each realisation `<j>` (zero-padded to the number of digits of K, e.g.
 `_bs_007` for K = 100):
@@ -151,7 +151,7 @@ The GMT files reuse the polygons of `rates_per_cell_bin_<first ID>.txt` and cont
 | Column | Description |
 |---|---|
 | `lon`, `lat` | Centroid of the cell (input CRS). |
-| `a` | log10 of the rate of events with M ≥ 0 in the whole cell, per time unit: λ(M ≥ m) = 10<sup>a − b·m</sup> (untruncated form). `-inf` for a cell without events. |
+| `a` | log10 of the rate of events with M ≥ 0 in the whole cell, per time unit: λ(M ≥ m) = 10<sup>a − b·m</sup> (untruncated form). `-inf` for a cell without events (its `b`, `da`, `db` and `rho_ab` are then NaN). |
 | `b` | _b_-value. |
 | `da`, `db` | Standard deviations of _a_ and _b_ (Fisher information, or bootstrap spread with `-u`). |
 | `rho_ab` | Correlation coefficient between _a_ and _b_. |
@@ -184,3 +184,22 @@ Cells skipped for lack of prior (`skip_ab_if_missing_priors: True`) are written 
 CSV files of `plot_rates.py -w`: header `# Mag_bin_left_edge; <Label>[; <Label>_lower; <Label>_upper]`, one line
 per bin, `;`-delimited, cumulative rates λ(M ≥ lower edge of the bin), with `<Label>` = `Obs_rate`,
 `Interp_rate` or `Model_rate`. The lower and upper columns are the ±1σ bands.
+
+## CSEP gridded forecast
+
+Written by `utils/convert_to_csep.py`, by default in `<output>/csep_gridded_forecast.dat`. Tab-delimited, no
+header, one line per (cell, magnitude bin), cells in the order of `gridded_rates_per_cell.txt` and bins in the
+order of the bins file:
+
+| Column | Description |
+|---|---|
+| `LON_0`, `LON_1`, `LAT_0`, `LAT_1` | Bounds of the cell, in degrees |
+| `DEPTH_0`, `DEPTH_1` | Depth range, in km (`--depth`, default 0 and 30) |
+| `MAG_0`, `MAG_1` | Edges of the magnitude bin |
+| `RATE` | Expected number of events over the forecast horizon: rate × `--duration` |
+| `FLAG` | Always 1 (bin used) |
+
+```
+-5.000	-4.500	42.000	42.500	0.000	30.000	2.000	2.500	0.0153	1
+-5.000	-4.500	42.000	42.500	0.000	30.000	2.500	3.000	0.00512	1
+```

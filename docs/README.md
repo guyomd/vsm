@@ -22,7 +22,8 @@ parameters.
 > This documentation describes the code of the `concentric` branch (concentric subdivision of Voronoi
 > cells, outputs named `*_per_cell*`, optional outputs selected with `print_optional_outputs`), including the
 > fixes of [PR #4](https://github.com/guyomd/vsm/pull/4) (bootstrap folder, km units of location uncertainties,
-> one line per cell in `ab_values.txt`).
+> one line per cell in `ab_values.txt`) and of [PR #6](https://github.com/guyomd/vsm/pull/6) (tolerant configuration parser, `random_seed`,
+> free bin IDs, working `make_plots.py` and CSEP export, see [known issues](known-issues.md)).
 
 ## Overview
 

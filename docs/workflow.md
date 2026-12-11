@@ -46,10 +46,6 @@ cd my_project/                       # contains parameters.txt, the catalogue, b
 python3 /path/to/vsm/voronoi2density.py parameters.txt
 ```
 
-`plot_rates.py` imports the package as `vsm.lib...`: the repository folder must be named `vsm` and its
-**parent** folder must be on the Python path (`export PYTHONPATH=/path/to:$PYTHONPATH` when the repository is
-`/path/to/vsm`).
-
 ---
 
 ## 2. Principle of the method
@@ -313,8 +309,8 @@ flowchart LR
 |---|---|---|
 | Epicentre | `perturb_locations: True` | 2-D normal law whose covariance is given by the semi-axes and azimuth of the uncertainty ellipse (columns 6-8 of the catalogue) |
 | Number of events | `perturb_counts: True` | total number drawn from a Poisson law of mean N0, events drawn with replacement; duplicates merged with summed weights |
-| Magnitude | `perturb_magnitudes: True` | M + ε, ε ~ N(0, σ<sub>M</sub>), then the bias correction −½ β σ<sub>M</sub>² with β = b·ln10 and b = `b_value_to_remove_bias_on_perturbed_magnitudes` (no correction when b = 0, the default) |
-| Completeness duration | `perturb_durations: True` | `law_for_durations: normal` (N(T, σ<sub>T</sub>), default) or `uniform` (U[T − σ<sub>T</sub>, T + σ<sub>T</sub>]) |
+| Magnitude | `perturb_magnitudes: True` | M + ε, ε ~ N(0, σ<sub>M</sub>), then the bias correction −½ β σ<sub>M</sub>² with β = b·ln10 and b = `b_value_to_remove_bias_on_perturbed_magnitudes` (default b = 1.0; b = 0 disables the correction) |
+| Completeness duration | `perturb_durations: True` | `law_for_durations: normal` (N(T, σ<sub>T</sub>), default) or `uniform` (U[T − σ<sub>T</sub>, T + σ<sub>T</sub>]); a drawn value ≤ 0 is drawn again |
 
 The catalogue must then have 9 or 10 columns (with uncertainties); the run stops otherwise.
 
@@ -371,7 +367,7 @@ flowchart TD
 - `--b-truncation BMIN BMAX` restricts the search of _b_ to an interval.
 - σa, σb and ρab come from the Fisher information matrix. With `-u`, they are replaced by the standard
   deviations and the correlation of _a_ and _b_ over the bootstrap realisations.
-- A cell without any event gets a = −∞ and an arbitrary _b_ (bound of the search interval).
+- A cell without any event gets a = −∞ and NaN for _b_ and the uncertainties.
 
 ![FMD of one zone and its Gutenberg-Richter model](images/example_fmd.png)
 
@@ -384,7 +380,7 @@ flowchart TD
 | Map of any result file (rates, counts, densities, Voronoi diagram, a, b ...) | `plot_map.py parameters.txt results/<file>.txt [options]` |
 | FMD of a few cells and their G-R model | `plot_fmd.py parameters.txt 12 57 -i -g` |
 | Do the G-R models reproduce the catalogue rates, for the whole area or a group of cells? | `plot_rates.py parameters.txt [-i 12 13 14] [-u] [-s] [-w]` |
-| Distribution of a value over the bootstrap realisations, for one cell | `plot_distrib.py parameters.txt -i 41 "results/bootstrap/rates_per_cell_bin_1_bs_*.txt"` |
+| Distribution of a value over the bootstrap realisations, for one cell | `plot_distrib.py parameters.txt -i 42 "results/bootstrap/rates_per_cell_bin_1_bs_*.txt"` |
 | Joint (a, b) distribution over the bootstrap realisations, for one cell | `plot_mixture_normal_distribs.py parameters.txt -i 42 -p results/a_cells_bootstrap.txt "results/bootstrap/ab_values_bs_*.txt"` |
 
 All options are listed in the [command-line reference](scripts.md).
@@ -401,6 +397,6 @@ All options are listed in the [command-line reference](scripts.md).
 - **Check the conservation of counts**: with `enable_verbosity: True`, the script prints for each bin the sum of
   the weights and the sum of the counts over the mesh; they must agree.
 - **Reproducibility**: VSM adds a tiny random jitter (about 10<sup>-6</sup> of the coordinates) to the
-  epicentres to avoid duplicate points, and bootstrap draws are not seeded. Two runs are therefore not
-  byte-identical.
+  epicentres to avoid duplicate points, and bootstrap draws are random. Set `random_seed:` in the configuration
+  file to get identical results from one run to the next.
 - **Check the fit** with `plot_rates.py` on the whole area and on sub-regions before using the maps.

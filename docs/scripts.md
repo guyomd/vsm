@@ -14,14 +14,14 @@ relative to the current directory). `-h` prints the built-in help of the scripts
 | [`plot_rates.py`](#plot_ratespy) | Catalogue vs interpolated vs modelled rates, whole area or group of cells | catalogue, rates, `*_cells*.txt` | `vsm_rates*.png`, optional CSV |
 | [`plot_distrib.py`](#plot_distribpy) | Distribution of a value over bootstrap realisations, one cell | `bootstrap/*_bs_*.txt` | `distrib_pixel_<i>.png` |
 | [`plot_mixture_normal_distribs.py`](#plot_mixture_normal_distribspy) | Joint (a, b) distribution over bootstrap realisations, one cell | `bootstrap/ab_values_bs_*.txt` | `ab_mixture_cell_<i>.png` |
-| [`make_plots.py`](#make_plotspy) | Batch plotting (legacy) | results | figures |
+| [`make_plots.py`](#make_plotspy) | Standard set of maps and FMDs in one command | results | figures |
 | [`utils/shapefile2gmt.py`](#utilsshapefile2gmtpy) | Shapefile to GMT polygons | `.shp` | `.gmt` |
 | [`utils/gof_tests.py`](#utilsgof_testspy) | Goodness-of-fit (under development) | `ab_values.txt`, catalogue | figure |
-| [`utils/convert_to_csep.py`](#utilsconvert_to_cseppy) | CSEP gridded-forecast export (not functional) | — | — |
+| [`utils/convert_to_csep.py`](#utilsconvert_to_cseppy) | CSEP gridded-forecast export (regular mesh in degrees) | `gridded_rates_per_cell.txt` | `csep_gridded_forecast.dat` |
 
 **Cell indices.** Cells are numbered from 1 in the order of `gridded_rates_per_cell.txt` and of the `Pol <i>`
-headers of the GMT files. `plot_fmd.py`, `plot_rates.py` and `plot_mixture_normal_distribs.py` take these
-1-based indices; `plot_distrib.py` takes a **0-based** index.
+headers of the GMT files. `plot_fmd.py`, `plot_rates.py`, `plot_distrib.py`, `plot_mixture_normal_distribs.py`
+and `make_plots.py` all take these 1-based indices.
 
 ---
 
@@ -63,8 +63,8 @@ python3 compute_ab_values.py [-h] [-b MEAN STD] [--b-truncation BMIN BMAX] [--mm
 | `-u`, `--uncertainty` | off | Uses the bootstrap realisations: fits each `bootstrap/gridded_rates_per_cell_bs_*.txt`, then writes the mean of _a_ and _b_, their standard deviations and their correlation. Requires a previous run of `voronoi2density.py` with `nb_bootstrap_samples > 0`. |
 
 Inputs read: `<output>/gridded_rates_per_cell.txt` (or the bootstrap files with `-u`),
-`<output>/rates_per_cell_bin_1.txt` (cell geometries, to compute the cell areas) and
-`<output>/rates_per_cell_bin_<first bin id>.txt` (template of the GMT outputs), the catalogue (longest
+`<output>/rates_per_cell_bin_<first bin id>.txt` (cell geometries, to compute the cell areas, and template of
+the GMT outputs; the file exists even when the first bin is empty), the catalogue (longest
 duration), the bins file, and the optional FMD and prior files.
 
 Method: maximum likelihood of the truncated Gutenberg-Richter law for binned rates with unequal observation
@@ -98,7 +98,7 @@ python3 plot_map.py [-h] [options] CONFIGFILE FILE [FILE ...]
 | `-a N`, `--set-transparency N` | `30` | Transparency of the polygons, 0 (opaque) to 100. |
 | `-b`, `--boundaries` | off | Draws polygon boundaries (0.5p gray). |
 | `-c CPT`, `--colormap CPT` | `roma` | GMT colormap name. |
-| `-e MAGMIN MAGMAX TMIN TMAX`, `--overlay-events ...` | none | Overlays the epicentres with MAGMIN ≤ M < MAGMAX. TMIN and TMAX are currently ignored (the catalogue contains durations, not dates). |
+| `-e MAGMIN MAGMAX`, `--overlay-events ...` | none | Overlays the epicentres with MAGMIN ≤ M < MAGMAX. Two extra values (former TMIN TMAX) are accepted and ignored with a warning, since the catalogue holds durations, not dates. |
 | `-i`, `--invert` | off | Reverses the colormap. |
 | `-l`, `--logvalues` | off | Plots log10 of the values. |
 | `-L`, `--log-colorscale` | off | Logarithmic colour scale on the raw values. |
@@ -147,7 +147,7 @@ python3 plot_fmd.py [-h] [-g] [-i] [-o DIR] [--no-model] [-u] CONFIGFILE INDEX [
 | `--no-model` | off | Does not draw the G-R model. |
 | `-u`, `--use-bootstrap-results` | off | Reads `ab_values_bootstrap.txt` instead of `ab_values.txt`. |
 
-Inputs: `gridded_rates_per_cell.txt`, `rates_per_cell_bin_1.txt`, `ab_values[_bootstrap].txt`, optional FMD file
+Inputs: `gridded_rates_per_cell.txt`, `ab_values[_bootstrap].txt`, optional FMD file
 (for Mmax). Output: `fmd_pixel_<INDEX>.png`, with a map inset locating the cell.
 
 ---
@@ -178,10 +178,6 @@ python3 plot_rates.py [-h] [-i INDEX [INDEX ...]] [-u] [-o FILE] [-w] [-s] [--no
 Inputs: catalogue, bins, `gridded_rates_per_cell.txt`, `mc_cells.txt` (or `mc_cells_bootstrap.txt`) for the
 cell geometries, `a/da/b/db_cells[_bootstrap].txt`.
 
-> [!NOTE]
-> `plot_rates.py` imports `vsm.lib...`: the parent folder of the repository (named `vsm`) must be on the
-> `PYTHONPATH`.
-
 ```bash
 python3 plot_rates.py -u -s parameters.txt                       # whole area
 python3 plot_rates.py -i 30 31 32 -i 500 --show-ab -w parameters.txt
@@ -200,7 +196,7 @@ python3 plot_distrib.py [-h] -i INDEX [-g] [-o DIR] [-s] [-n NBINS] [-r MIN MAX]
 
 | Option | Default | Description |
 |---|---|---|
-| `-i INDEX`, `--index INDEX` | required | **0-based** cell index. |
+| `-i INDEX`, `--index INDEX` | required | 1-based cell index, as in the other scripts. |
 | `FILE ...` | required | GMT files, or one quoted glob pattern, e.g. `"results/bootstrap/rates_per_cell_bin_2_bs_*.txt"`. |
 | `-g`, `--showgrid` | off | Draws a grid. |
 | `-o DIR` | `output_directory_for_figures` | Directory of the figure. |
@@ -239,16 +235,23 @@ Output: `ab_mixture_cell_<INDEX>.png`; prints the mean, standard deviations and 
 
 ## `make_plots.py`
 
-Legacy batch script, kept for compatibility. It is not maintained for the current output names: prefer
-`plot_map.py`.
+Draws a standard set of figures in one command, by calling `plot_map.py` and `plot_fmd.py` (each call is
+printed). Run it from the folder of the configuration file.
 
 ```
-python3 make_plots.py CONFIGFILE [voronoi_polygons|polygons|cells] [density_maps|density] [ab_values] [histo_<i> ...] [all]
+python3 make_plots.py CONFIGFILE [voronoi_polygons|polygons|cells] [rates] [density_maps|density] [ab_values] [histo_<i> ...] [all]
 ```
 
-Without option: Voronoi polygons, density maps and (a, b) maps. It looks for `cells_bin_*.txt` (no longer
-produced: Voronoi diagrams are now `voronoi_diagram_bin_*.txt`), `density_per_time_and_km2_bin*.txt`, and the
-`*_cells.txt` files of `compute_ab_values.py`. Requires `file_for_geographical_bounds`.
+| Option | Figures |
+|---|---|
+| none, or `all` | Everything below except the FMDs. |
+| `voronoi_polygons`, `polygons`, `cells` | `voronoi_diagram_bin_*.txt`, as log10 values (`plot_map.py -l -z -x`). |
+| `rates` | `rates_per_cell_bin_*.txt`, as log10 values. |
+| `density_maps`, `density` | `density_per_time_and_km2_bin_*.txt`, as log10 values. |
+| `ab_values` | `a_cells`, `b_cells` (colour range 0.6 to 1.4), `da`, `db`, `rho_ab`, `mc` and `mmax_cells`; the `*_bootstrap.txt` versions are used when they exist. |
+| `histo_<i>` | FMD of cell `<i>` (1-based), with `plot_fmd.py -g -i`; repeat for several cells, e.g. `histo_12 histo_57`. |
+
+An unknown option stops the script with an error. Per-bin files with only zero values are skipped.
 
 ---
 
@@ -271,5 +274,19 @@ python3 utils/gof_tests.py [--mmin MMIN] [CONFIGFILE]
 
 ## `utils/convert_to_csep.py`
 
-Planned export to the CSEP gridded-forecast format. Not functional in the current version (it refers to
-variables that are not defined).
+Exports the rates of a **regular mesh with a step in degrees** to the CSEP gridded-forecast format (polygonal
+meshes and km steps are refused). Run it from the folder of the configuration file.
+
+```
+python3 utils/convert_to_csep.py [--duration T] [--depth DMIN DMAX] [-o FILE] [CONFIGFILE]
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `CONFIGFILE` | `parameters.txt` | Configuration file. |
+| `--duration T` | `1` | Forecast horizon, in the time unit of the completeness durations; rates are multiplied by T. |
+| `--depth DMIN DMAX` | `0 30` | Depth range of every cell, in km. |
+| `-o FILE`, `--output-file FILE` | `<output>/csep_gridded_forecast.dat` | Output file. |
+
+Input: `<output>/gridded_rates_per_cell.txt` and the bins file. Format of the output: see
+[output formats](output-formats.md#csep-gridded-forecast).

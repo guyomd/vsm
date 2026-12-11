@@ -12,14 +12,17 @@ keyword: value
 ```
 
 - One keyword per line, written **exactly** as below, colon included.
-- Exactly **one space** between the colon and the value (the line is split on single spaces; a tab or two
-  spaces make the value empty). `mesh_discretization_step` takes two values: `0.5 deg`.
-- Lines starting with `#` and blank lines are ignored. Avoid comments after a value: they are silently
-  dropped for most keywords, but make `print_optional_outputs` fail.
-- An unknown keyword prints `WARNING !! Unknown item "..."` and is ignored (this is what happens with the
-  former keyword `subdivide_polygons:`, replaced by `nb_concentric_subdivisions:`).
+- The keyword and the value are separated by any whitespace (spaces or tabs, one or more); `keyword:value`
+  without space is also accepted. `mesh_discretization_step` takes two values: `0.5 deg`. CRS definitions may
+  contain spaces (PROJ strings such as `+proj=laea +lat_0=52 ... +units=km`).
+- Lines starting with `#` and blank lines are ignored. A comment may follow a value if it starts with
+  ` #` (space then `#`).
+- A keyword without value stops the loading with a `ValueError`.
+- An unknown keyword prints `WARNING !! Unknown item "..."` and is ignored. The former keyword
+  `subdivide_polygons:` is rejected with an error: use `nb_concentric_subdivisions:`.
 - Boolean values are `True` or `False` (case-insensitive; anything other than `true` means False).
-- File paths are relative to the directory **from which the script is run**.
+- File paths are relative to the directory **from which the script is run** (except for `plot_rates.py`,
+  which resolves them relative to the folder of the configuration file).
 - Output directories are created if they do not exist (one level only: the parent must exist).
 
 ## Complete example
@@ -122,13 +125,14 @@ All these keywords are ignored when `nb_bootstrap_samples` is 0.
 | `perturb_magnitudes:` | bool | `True` | V | Draws magnitudes from N(M, σ<sub>M</sub>), with the bias correction below. |
 | `perturb_durations:` | bool | `True` | V | Draws completeness durations with the law `law_for_durations`. |
 | `law_for_durations:` | `normal` or `uniform` | `normal` | V | `normal`: N(T, σ<sub>T</sub>); `uniform`: U[T − σ<sub>T</sub>, T + σ<sub>T</sub>]. |
-| `b_value_to_remove_bias_on_perturbed_magnitudes:` | float | `0.0` | V | _b_-value used for the correction −½·(b·ln10)·σ<sub>M</sub>² applied to perturbed magnitudes (Dutfoy, 2023). `0` means no correction. |
+| `b_value_to_remove_bias_on_perturbed_magnitudes:` | float | `1.0` | V | _b_-value used for the correction −½·(b·ln10)·σ<sub>M</sub>² applied to perturbed magnitudes (Dutfoy, 2023). `0` means no correction. |
+| `random_seed:` | integer | none | V | Seed of all random generators (epicentre jitter and bootstrap draws): two runs with the same seed and the same settings give identical files. Without it, runs differ slightly. |
 
 ### Gutenberg-Richter estimation
 
 | Keyword | Value | Default | Used by | Effect |
 |---|---|---|---|---|
-| `skip_ab_if_missing_priors:` | bool | **none: must be set** for `compute_ab_values.py` | AB | When a prior file flags a cell as "no prior" (`0; 0` or `-9; -9`): `True` skips the cell (NaN results), `False` estimates it without prior. |
+| `skip_ab_if_missing_priors:` | bool | `False` | AB | When a prior file flags a cell as "no prior" (`0; 0` or `-9; -9`): `True` skips the cell (NaN results), `False` estimates it without prior. |
 | `define_completeness_automatically:` | bool | `False` | AB | `False`: Mc = Mmin of the cell. `True`: Mc = lower edge of the bin with the highest rate (among bins above Mmin). |
 
 ## Rules checked at loading

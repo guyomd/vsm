@@ -64,9 +64,9 @@ One bin per line: `ID  MIN  MAX`. Further columns (such as the former `TMIN TMAX
 ```
 
 - `ID` is an integer used in the output file names (`rates_per_cell_bin_<ID>.txt`) and in the column
-  titles (`bin_<ID>`). Use consecutive IDs starting at 1 (see [known issues](known-issues.md)).
+  titles (`bin_<ID>`). IDs need not start at 1 nor be consecutive, but must be unique.
 - An event belongs to the bin if MIN ≤ M < MAX.
-- `compute_ab_values.py` assumes a **constant bin width** (it uses the width of the first bin).
+- `compute_ab_values.py` requires a **constant bin width**: bins of different widths stop it with a `ValueError`.
 
 ---
 
@@ -167,8 +167,9 @@ Optional. One line per cell, `;`-delimited: `LON; LAT; MMIN[; MMAX[; ...]]`.
 | further columns | Ignored. Completeness durations per bin were read from this file in former versions; they are now given per event in the catalogue. |
 
 - Overridden by `--mmin` / `--mmax` of `compute_ab_values.py`.
-- **Every cell must have a line**: a cell without a match keeps placeholder values (Mmin = Mmax = 1), which
-  gives meaningless results. With `enable_verbosity: True`, unmatched cells are reported.
+- **List every cell**: a cell without a match gets default values, Mmin = lowest bin edge (or `--mmin`) and
+  Mmax = ∞ (or `--mmax`), and a warning gives the number of unmatched cells (listed with
+  `enable_verbosity: True`).
 - Build this file after a first run of `voronoi2density.py`, from the coordinates of
   `gridded_rates_per_cell.txt`.
 
