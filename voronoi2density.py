@@ -243,13 +243,16 @@ class VoronoiSmoothingAlgorithm:
         x_samples = np.zeros((nev0, num))
         y_samples = np.zeros((nev0, num))
         if self.prms.perturb_locations:
+            # Semi-axes are given in km in the catalogue, while coordinates are expressed in the units of the
+            # internal CRS: convert semi-axes into internal CRS units (e.g. x 1000 for meters):
+            km2internal = 1.0 / self.prms.epsg_scaling2km
             for i in tqdm(range(nev0), desc='Locations ', leave=True):
-                x_km, y_km = mp_epic_m.geoms[i].coords.xy
+                x_int, y_int = mp_epic_m.geoms[i].coords.xy
                 x_samples[i, :], y_samples[i, :] = random_locations_from_ellipsoid(
-                    x_km,
-                    y_km,
-                    uncert['loc_smaj'][i],
-                    uncert['loc_smin'][i],
+                    x_int,
+                    y_int,
+                    uncert['loc_smaj'][i] * km2internal,
+                    uncert['loc_smin'][i] * km2internal,
                     uncert['loc_az'][i],
                     n=num,
                     rng=rng)
@@ -491,6 +494,9 @@ class VoronoiSmoothingAlgorithm:
                                             (self.prms.nb_bootstrap_samples, 1, 1))
             bs_nz = np.floor(np.log10(self.prms.nb_bootstrap_samples) + 1.0).astype(int)
             outputdir = os.path.join(self.prms.output_dir, 'bootstrap')
+            # Per-realization rates are always written in this directory (input of "compute_ab_values.py -u"),
+            # even when save_bootstrap_realizations is False:
+            os.makedirs(outputdir, exist_ok=True)
 
             # Randomize catalogue (loc, mags & counts):
             print(f'>> Preparing {self.prms.nb_bootstrap_samples} random catalogue '

@@ -263,7 +263,9 @@ class TruncatedGRestimator():
 
     def write_to_csv(self, filename):
         """
-        Save results in CSV format
+        Save results in CSV format.
+        NB: One line per cell, in the same order as the input rates (i.e. line i <-> cell i), including cells
+            without estimate (skipped cells are written with NaN values), so that line indices match cell indices.
         """
         self.file_csv = filename
         is_valid = np.logical_not(np.isnan(self.grt_params[:, 2])
@@ -272,10 +274,11 @@ class TruncatedGRestimator():
                                 & np.isnan(self.grt_params[:, 6])
                                 )
         np.savetxt(filename,
-                   self.grt_params[is_valid, :],
+                   self.grt_params,
                    header='; '.join(['lon', 'lat', 'a', 'b', 'da', 'db', 'rho_ab', 'mc', 'area_in_km2']),
                    delimiter='; ')
-        print(f'{filename}:: saved Gutenberg-Richter parameters for {is_valid.sum()} valid cells (among {self.ncells})')
+        print(f'{filename}:: saved Gutenberg-Richter parameters for {self.ncells} cells '
+              + f'({is_valid.sum()} with valid estimates, {self.ncells - is_valid.sum()} skipped and set to NaN)')
     
     def write_to_GMT_ASCII_tables(self, directory='.', suffix=''):
         """
@@ -348,9 +351,13 @@ if __name__ == "__main__":
 
     # Load data:
     if args.uncertainty:
-        assert prms.save_realizations is True
+        # NB: Per-realization rates are always written by voronoi2density.py when nb_bootstrap_samples > 0,
+        #     whatever the value of save_bootstrap_realizations:
         outputdir = os.path.join(prms.output_dir, 'bootstrap')
-        filelist = glob.glob(os.path.join(prms.output_dir, 'bootstrap', 'gridded_rates_per_cell_bs_*.txt'))
+        filelist = sorted(glob.glob(os.path.join(prms.output_dir, 'bootstrap', 'gridded_rates_per_cell_bs_*.txt')))
+        if len(filelist) == 0:
+            raise FileNotFoundError(f'Option "-u": no file "gridded_rates_per_cell_bs_*.txt" found in "{outputdir}". ' +
+                                    'Run voronoi2density.py with nb_bootstrap_samples > 0 first.')
     else:
         outputdir = prms.output_dir
         filelist = [os.path.join(prms.output_dir, 'gridded_rates_per_cell.txt')]

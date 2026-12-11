@@ -221,10 +221,12 @@ def random_locations_from_ellipsoid(x_km, y_km, semi_major_axis_len, semi_minor_
     Draw N random event locations centered on (x, y) within an 2-D gaussian error ellipsoid parameterized by
     its major and minor semi-axis length and by the azimuth of its main axis.
 
-    :param x_km: float, ellipsoid (or event) central longitude
-    :param y_km: float, ellipsoid (or event) central longitude
-    :param semi_major_axis_len: float, semi-major axis length of the ellipsoid, in km
-    :param semi_minor_axis_len: float, semi-minor axis length of the ellipsoid, in km
+    NB: Coordinates and semi-axis lengths must be expressed in the same unit (e.g. units of the internal CRS).
+
+    :param x_km: float, ellipsoid (or event) central X coordinate
+    :param y_km: float, ellipsoid (or event) central Y coordinate
+    :param semi_major_axis_len: float, semi-major axis length of the ellipsoid, same unit as x_km and y_km
+    :param semi_minor_axis_len: float, semi-minor axis length of the ellipsoid, same unit as x_km and y_km
     :param azim_major_axis: float, azimuth of the ellipsoid major axis, in degrees from North to East
     :param n: int, number of random samples
     :return: (x, y), random event coordinates where x and y are nd.ndarray with shape (n,)
