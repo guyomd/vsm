@@ -29,6 +29,9 @@ class VoronoiSmoothingAlgorithm:
         self.prms = ParameterSet()
         if configfile:
             self.prms.load_settings(configfile)
+        if self.prms.random_seed is not None:
+            # Reproducible runs: seeds the jitter applied to epicenters at loading (see lib.ioutils.load_points)
+            np.random.seed(self.prms.random_seed)
 
     def load_input_data(self):
         mp_epic, durs, mags, weights, uncert = load_points(self.prms.epicenters_file)
@@ -82,6 +85,25 @@ class VoronoiSmoothingAlgorithm:
                 counts[:, col_index] = 0.0
                 rates[:, col_index] = 0.0
                 cell_densities_km2[:, col_index] = 0.0
+                if do_save_results:
+                    # Write null grids, so that every bin has its files (e.g. used as cell geometries downstream):
+                    if 'counts' in self.prms.print_optional_outputs:
+                        self.write_output_for_GMT(outputdir,
+                                                  f"counts_per_cell_bin_{bin_index}{suffix}.txt",
+                                                  cells,
+                                                  counts[:, col_index],
+                                                  verbose=verbose)
+                    self.write_output_for_GMT(outputdir,
+                                              f"rates_per_cell_bin_{bin_index}{suffix}.txt",
+                                              cells,
+                                              rates[:, col_index],
+                                              verbose=verbose)
+                    if 'densities' in self.prms.print_optional_outputs:
+                        self.write_output_for_GMT(outputdir,
+                                                  f"density_per_time_and_km2_bin_{bin_index}{suffix}.txt",
+                                                  cells,
+                                                  cell_densities_km2[:, col_index],
+                                                  verbose=verbose)
                 continue  # When no event in current bin
             else:
                 counts[:, col_index] = outputs[0]
@@ -374,13 +396,20 @@ class VoronoiSmoothingAlgorithm:
 
         :return: numpy.ndarray, array of randomly perturbed duration values
         """
-        if self.prms.stat_model_for_durations == 'uniform':
-            return np.array([rng.uniform(low=durs[i] - uncert['dur_unc'][i],
-                                         high=durs[i] + uncert['dur_unc'][i])
-                             for i in range(len(durs))])
-        elif self.prms.stat_model_for_durations == 'normal':
-            return np.array([rng.normal(loc=durs[i], scale=uncert['dur_unc'][i])
-                             for i in range(len(durs))])
+        def _draw(i):
+            if self.prms.stat_model_for_durations == 'uniform':
+                return rng.uniform(low=durs[i] - uncert['dur_unc'][i], high=durs[i] + uncert['dur_unc'][i])
+            elif self.prms.stat_model_for_durations == 'normal':
+                return rng.normal(loc=durs[i], scale=uncert['dur_unc'][i])
+
+        durp = np.array([_draw(i) for i in range(len(durs))])
+        # Durations must be strictly positive: redraw non-positive values (i.e. law truncated at 0):
+        for i in np.nonzero(durp <= 0)[0]:
+            if durs[i] <= 0:
+                raise ValueError(f'Event {i}: completeness duration must be strictly positive (not {durs[i]})')
+            while durp[i] <= 0:
+                durp[i] = _draw(i)
+        return durp
 
 
     def build_regular_mesh(self, bounds):
@@ -502,7 +531,7 @@ class VoronoiSmoothingAlgorithm:
             print(f'>> Preparing {self.prms.nb_bootstrap_samples} random catalogue '
                  + 'perturbations (loc, mag and/or counts), please be patient!...')
             sampling_start = time.time()
-            rng = np.random.default_rng()
+            rng = np.random.default_rng(self.prms.random_seed)  # NB: random_seed = None -> not reproducible
             mp_epic_m_samples, mags_samples, durs_samples, weights_samples = \
                 self.bootstrap_catalogue_sample(mp_epic_m,
                                                 mags,
@@ -599,38 +628,39 @@ class VoronoiSmoothingAlgorithm:
                                       col_titles)
 
             # Write ASCII files for GMT for bin-wise average and std counts/densities:
-            for bin_index in range(nbins):
+            for k in range(nbins):
+                bin_id = int(magbins[k, 0])  # Output files are named after bin ID's (as without bootstrap)
                 if 'counts' in self.prms.print_optional_outputs:
                     self.write_output_for_GMT(self.prms.output_dir,
-                                              f"counts_per_cell_bin_{bin_index + 1}.txt",
+                                              f"counts_per_cell_bin_{bin_id}.txt",
                                               cells,
-                                              counts[:, bin_index + 2],
+                                              counts[:, k + 2],
                                               verbose=True)
                     self.write_output_for_GMT(self.prms.output_dir,
-                                              f"counts_per_cell_std_bin_{bin_index + 1}.txt",
+                                              f"counts_per_cell_std_bin_{bin_id}.txt",
                                               cells,
-                                              counts_std[:, bin_index + 2],
+                                              counts_std[:, k + 2],
                                               verbose=True)
                 self.write_output_for_GMT(self.prms.output_dir,
-                                          f"rates_per_cell_bin_{bin_index + 1}.txt",
+                                          f"rates_per_cell_bin_{bin_id}.txt",
                                           cells,
-                                          rates[:, bin_index + 2],
+                                          rates[:, k + 2],
                                           verbose=True)
                 self.write_output_for_GMT(self.prms.output_dir,
-                                          f"rates_per_cell_std_bin_{bin_index + 1}.txt",
+                                          f"rates_per_cell_std_bin_{bin_id}.txt",
                                           cells,
-                                          rates_std[:, bin_index + 2],
+                                          rates_std[:, k + 2],
                                           verbose=True)
                 if 'densities' in self.prms.print_optional_outputs:
                     self.write_output_for_GMT(self.prms.output_dir,
-                                              f"density_per_time_and_km2_bin_{bin_index + 1}.txt",
+                                              f"density_per_time_and_km2_bin_{bin_id}.txt",
                                               cells,
-                                              cell_densities_km2[:, bin_index + 2],
+                                              cell_densities_km2[:, k + 2],
                                               verbose=True)
                     self.write_output_for_GMT(self.prms.output_dir,
-                                              f"density_per_time_and_km2_std_bin_{bin_index + 1}.txt",
+                                              f"density_per_time_and_km2_std_bin_{bin_id}.txt",
                                               cells,
-                                              cell_densities_std[:, bin_index + 2],
+                                              cell_densities_std[:, k + 2],
                                               verbose=True)
 
         # Return average counts/densities:

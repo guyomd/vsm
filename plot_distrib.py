@@ -1,7 +1,7 @@
 import os
 import glob
 import numpy as np
-from shapely import Point, Polygon
+from shapely import Point, Polygon, unary_union
 from argparse import ArgumentParser
 from tqdm import tqdm
 
@@ -22,7 +22,7 @@ if __name__ == "__main__":
                         help="Configuration file")
 
     parser.add_argument("-i", "--index",
-                        help="Cell index (required, O-based indexing)",
+                        help="Cell index (required, starting index at 1, as in the other VSM scripts)",
                         required=True,
                         type=int)
 
@@ -63,9 +63,9 @@ if __name__ == "__main__":
     # Load parameters:
     prms = ParameterSet()
     prms.load_settings(args.configfile)
-    bsdir = os.path.join(prms.output_dir, 'bootstrap', '')
-    if not os.path.isdir(bsdir):
-        raise ValueError(f'Unknown directory: {bsdir}')
+    if args.index < 1:
+        parser.error('Cell indices start at 1')
+    idx = args.index - 1  # 0-based index
 
     # Check output directory existence:
     if args.output_directory is None:
@@ -75,7 +75,10 @@ if __name__ == "__main__":
         os.mkdir(args.output_directory)
 
     # Load geographical boundaries:
-    envelope = load_points(prms.bounds_file)
+    if prms.bounds_file is not None:
+        envelope = load_points(prms.bounds_file)  # Regular grid case
+    else:
+        envelope = unary_union(load_polygons(prms.mesh_file)[0]).convex_hull  # Polygonal cells case
            
     # Load values:
     values = []
@@ -89,17 +92,17 @@ if __name__ == "__main__":
         multipoly, z_values = load_polygons(file)
         if cnt == 0:
             bname = os.path.splitext(os.path.split(file)[1])[0].split('bs_')[0]
-            polygons = multipoly.geoms[args.index]
+            polygons = multipoly.geoms[idx]
             cnt += 1
         if args.log_input_data:
-            values.append(np.power(10, z_values[args.index]))
+            values.append(np.power(10, z_values[idx]))
         else:
-            values.append(z_values[args.index])
+            values.append(z_values[idx])
     arr = np.array(values)
 
     # Plot distributions for all pixels requested:
     clim = args.range
-    current_polygon = multipoly.geoms[args.index]
+    current_polygon = multipoly.geoms[idx]
     centroid = current_polygon.centroid
     print(f">> Plot distribution for cell {args.index}, with centroid ({centroid.x}, {centroid.y})")
     empirical_distribution(arr, args.number_of_bins, envelope, current_polygon,
@@ -110,4 +113,4 @@ if __name__ == "__main__":
                            showgrid=args.showgrid,
                            showfig=False,
                            append_to_fig=None,
-                           clim=clim)
+                           clim=clim)

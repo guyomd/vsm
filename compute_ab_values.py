@@ -47,6 +47,7 @@ class TruncatedGRestimator():
         self.ibins = None
         self.mmin = None
         self.mmax = None
+        self._warned_infinite_mmax = False
 
     def load_rates(self, filename, scaling_factor=1.0, rescale_to_polygons_areas=None):
         """
@@ -78,6 +79,10 @@ class TruncatedGRestimator():
         self.bins.update({'mins': magbins[self.ibins, 1]})
         self.bins.update({'maxs': magbins[self.ibins, 2]})
         self.bins.update({'mids': self.bins['mins'] + 0.5 * (self.bins['maxs'] - self.bins['mins'])})
+        widths = self.bins['maxs'] - self.bins['mins']
+        if not np.allclose(widths, widths[0]):
+            raise ValueError(f'{filename}:: Magnitude bins must have a constant width for the estimation of (a, b) ' +
+                             f'(found widths {np.unique(np.round(widths, 6))})')
         if magbins.shape[0] != len(self.ibins):
             print(f'{filename}:: {magbins.shape[0] - len(self.ibins)} bins missing in density file. ' +
                   f'Will only use {len(self.ibins)} bins.')
@@ -116,7 +121,7 @@ class TruncatedGRestimator():
         if filename:
             self.file_prior_b = filename
             print(f'>> Prior information on b-values read from "{filename}"')
-            priorinfo = np.loadtxt(filename, delimiter=';', comments='#')
+            priorinfo = np.loadtxt(filename, delimiter=';', comments='#', ndmin=2)
             for i in range(self.ncells):
                 j = np.where((np.abs(priorinfo[:, 0] - self.rates[i, 0]) < COORD_PRECISION) & \
                              (np.abs(priorinfo[:, 1] - self.rates[i, 1]) < COORD_PRECISION) )[0]
@@ -170,6 +175,12 @@ class TruncatedGRestimator():
             cell_intensities = cell_intensities[ib]
             cell_mmid = self.bins['mids'][ib]
 
+            # Cell without any event above Mmin: no estimate possible (a = -inf, other parameters undefined):
+            if np.nansum(cell_intensities) <= 0:
+                mc = mmin
+                self.grt_params[i, :] = np.array([lon, lat, -np.inf] + [np.nan] * 4 + [mc, self.areas[i]])
+                continue
+
             # Eventually, define automatically the completeness threshold:
             if auto_mc:
                 imc = cell_intensities.argmax()
@@ -184,11 +195,15 @@ class TruncatedGRestimator():
             #     As both intensities and durations are multiplied by the same amount, their ratio (equal to earthquake
             #     rate) remains equals to the original intensities values that would otherwise be associated with a
             #     duration of 1.
+            # NB: The likelihood requires a finite Mmax: an untruncated model is approximated with Mmax = 10.
+            if np.isinf(mmax) and not self._warned_infinite_mmax:
+                print('>> Warning: untruncated G-R model (Mmax = inf) approximated with Mmax = 10.0')
+                self._warned_infinite_mmax = True
             ll = Dutfoy2020_Estimator(cell_mmid[imc:],
-                                      np.ones_like(cell_intensities[imc:]) * durmax,
-                                      cell_intensities[imc:] * durmax,
+                                      np.ones_like(cell_intensities[imc:]) * self.durmax,
+                                      cell_intensities[imc:] * self.durmax,
                                       mc,
-                                      mmax,
+                                      10.0 if np.isinf(mmax) else mmax,
                                       dm)
 
             def ab_estimation_method(*prior_args, bounds_b=None):
@@ -366,7 +381,9 @@ if __name__ == "__main__":
     estim.mmin = args.mmin
     estim.mmax = args.mmax
     estim.durmax = durmax
-    pols, _ = load_polygons(os.path.join(prms.output_dir, 'rates_per_cell_bin_1.txt'))
+    # Cell geometries, read from the per-bin rate file of the first bin listed in the gridded rates file:
+    first_bin_id = load_grid(filelist[0])[3][0]
+    pols, _ = load_polygons(os.path.join(prms.output_dir, f'rates_per_cell_bin_{first_bin_id}.txt'))
     pols_m = convert_to_EPSG(pols, in_epsg=prms.input_epsg, out_epsg=prms.internal_epsg)
     # Define coefficient to express densities per km^2:
     estim.areas = np.array([pol.area * (prms.epsg_scaling2km ** 2) for pol in pols_m.geoms])  # in km^2

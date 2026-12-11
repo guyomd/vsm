@@ -32,27 +32,51 @@ class ParameterSet():
         self.perturb_locations = True # Activate/De-activate the random perturbation of epicentral locations
         self.perturb_counts = True  # Activate/De-activate the (Poisson) random perturbation of earthquake counts
         self.perturb_durations = True # Activate/De-activate the (normal) random perturbation of durations
-        self.b_value_for_correction_term = 0.0  # b-value used to correct the bias of perturbed magnitudes
+        self.b_value_for_correction_term = 1.0  # b-value used to correct the bias of perturbed magnitudes (0: no correction)
         self.stat_model_for_durations = "normal" # Define the statistical model for completeness durations: 'normal' or 'uniform'
         self.save_realizations = False
         self.print_optional_outputs = ['counts', 'densities', 'polygons', 'catalogues']  # By default, print all outputs
         self.nb_parallel_tasks = None
         self.nb_concentric_subdivisions = 1  # Number of concentric crowns per Voronoi cell (1: no subdivision)
-    
-    def load_settings(self, filename, mandatory_fields=[]) -> None:
+        self.skip_ab_if_missing_priors = False  # Skip (a,b) estimation for cells flagged without prior on b
+        self.random_seed = None  # Seed of the random generators (None: not reproducible)
+
+    @staticmethod
+    def _split_line(line):
+        """
+        Split a configuration line into items: ['keyword:', 'value_1', ...].
+        Accepts any number of spaces or tabs as separators, inline comments starting with " #", and
+        a missing space after the colon of the keyword (e.g. "nb_bootstrap_samples:10").
+        Returns an empty list for blank lines and comment lines.
+        """
+        content = line.strip()
+        if (content == '') or content.startswith('#'):
+            return []
+        content = re.split(r'\s#', content, maxsplit=1)[0]  # Remove inline comment
+        items = content.split()
+        if (':' in items[0]) and (not items[0].endswith(':')):
+            # Keyword glued to its value, e.g. "input_CRS:EPSG:4326":
+            key, value = items[0].split(':', 1)
+            items = [key + ':', value] + items[1:]
+        return items
+
+    def load_settings(self, filename, mandatory_fields=None) -> None:
         """
         Load settings from ASCII file
         """
+        mandatory_fields = [] if mandatory_fields is None else list(mandatory_fields)
         print(f'>> Loading configuration file: {filename}...')
         if not os.path.exists(filename):
             raise ValueError(f'Error: file "{filename}" not found')
         with open(filename, 'rt') as fp:
             lines = fp.readlines()
             for line in lines:
-                if line == '':
-                    # Skip empty lines:
+                items = self._split_line(line)
+                if len(items) == 0:
+                    # Skip empty lines and comments:
                     continue
-                items = line.strip().split(' ')  # Remove trailing "\n" and split w.r. to space character
+                if items[0].endswith(':') and (len(items) < 2):
+                    raise ValueError(f'{filename}:: Missing value for keyword "{items[0]}"')
                 if items[0] == 'file_for_epicenters:':
                     self.epicenters_file = items[1]
                     print(f'{filename}:: Load epicenters from file "{self.epicenters_file}"')
@@ -83,22 +107,20 @@ class ParameterSet():
 
                 elif items[0] == 'output_directory_for_files:':
                     self.output_dir = items[1]
-                    if not os.path.isdir(self.output_dir):
-                        os.mkdir(self.output_dir)
+                    os.makedirs(self.output_dir, exist_ok=True)
                     print(f'{filename}:: Output directory for files is "{self.output_dir}"')
                 
                 elif items[0] == 'output_directory_for_figures:':
                     self.figures_dir = items[1]
-                    if not os.path.isdir(self.figures_dir):
-                        os.mkdir(self.figures_dir)
+                    os.makedirs(self.figures_dir, exist_ok=True)
                     print(f'{filename}:: Output directory for figures is "{self.figures_dir}"')
 
                 elif items[0] == 'input_CRS:':
-                    self.input_epsg = items[1]
+                    self.input_epsg = ' '.join(items[1:])  # NB: PROJ strings may contain spaces
                     print(f'{filename}:: CRS for input coordinates: {self.input_epsg}')
                 
                 elif items[0] == 'internal_equal_area_CRS:':
-                    self.internal_epsg = items[1]
+                    self.internal_epsg = ' '.join(items[1:])  # NB: PROJ strings may contain spaces
                     print(f'{filename}:: CRS for internal area computations: {self.internal_epsg}')
                 
                 elif items[0] == 'unit_for_internal_CRS_coordinates:':
@@ -108,6 +130,9 @@ class ParameterSet():
                         self.epsg_scaling2km = 1.0
                     elif items[1] in ['feet', 'ft']:
                         self.epsg_scaling2km = 0.0003048
+                    else:
+                        raise ValueError(f'{filename}:: Unknown unit "{items[1]}" for internal CRS coordinates ' +
+                                         '(authorized: m, km, ft)')
                     print(f'{filename}:: Scaling coef. to convert internal coordinates in km: {self.epsg_scaling2km}')
         
                 elif items[0] == 'mesh_discretization_step:':
@@ -173,7 +198,7 @@ class ParameterSet():
                 elif items[0] == 'print_optional_outputs:':
                     all_outputs = ['counts', 'densities', 'diagrams', 'polygons', 'catalogues']
                     # Values separated by spaces, commas or semicolons (any combination, any number):
-                    values = [v.lower() for v in re.split(r'[\s,;]+', line.split(':', 1)[1].strip()) if v]
+                    values = [v.lower() for v in re.split(r'[\s,;]+', ' '.join(items[1:])) if v]
                     if values == ['true']:
                         self.print_optional_outputs = all_outputs
                     elif values in (['false'], []):
@@ -199,7 +224,16 @@ class ParameterSet():
                         raise ValueError(f'{filename}:: "nb_concentric_subdivisions" must be at least 1')
                     print(f'{filename}:: Number of concentric subdivisions per Voronoi polygon: {self.nb_concentric_subdivisions}')
 
-                elif (not items[0].startswith('#')) and (not items[0].startswith(' ')) and (len(items[0]) > 0):
+                elif items[0] == 'random_seed:':
+                    self.random_seed = int(items[1])
+                    print(f'{filename}:: Seed of random generators: {self.random_seed}')
+
+                elif items[0] == 'subdivide_polygons:':
+                    raise ValueError(f'{filename}:: Keyword "subdivide_polygons" is no longer supported: Voronoi cells '
+                                     + 'are always subdivided into concentric crowns. Remove it, and use '
+                                     + '"nb_concentric_subdivisions: N" (N = 1: no subdivision)')
+
+                else:
                     # Print warning message for other un-commented lines:
                     print(f'{filename}:: WARNING !! Unknown item "{items[0]}"')
 
@@ -209,7 +243,8 @@ class ParameterSet():
             print(f'{filename}:: Apply bootstrapping to propagate catalogue uncertainties ({self.nb_bootstrap_samples} samples)')
 
             if self.perturb_magnitudes:
-                print(f'{filename}:: --> random sampling of magnitudes (normal distribution) ')
+                print(f'{filename}:: --> random sampling of magnitudes (normal distribution), bias corrected ' +
+                      f'with b = {self.b_value_for_correction_term}')
             else:
                 print(f'{filename}:: --> deactivated random sampling of magnitudes')
 
@@ -230,8 +265,7 @@ class ParameterSet():
 
             if self.save_realizations:
                 bsfilesdir = os.path.join(self.output_dir, 'bootstrap')
-                if not os.path.isdir(bsfilesdir):
-                    os.mkdir(bsfilesdir)
+                os.makedirs(bsfilesdir, exist_ok=True)
                 print(f'{filename}:: Output directory for bootstrapped realizations is "{bsfilesdir}"')
         elif self.nb_bootstrap_samples == 0:
             # Do not use bootstrapping:
@@ -427,10 +461,15 @@ def load_fmd_file(mbins_file, lons, lats, fmd_file=None, ibins=None, mmin=None, 
     cellinfo = np.ones((ncells, 4))  # For series of (lon, lat, mmin, mmax)
     cellinfo[:, 0] = lons
     cellinfo[:, 1] = lats
+    # Default values, used for cells missing from the FMD file (and when no FMD file is given):
+    default_mmin = min(mbins[ibins, 1]) if mmin is None else mmin  # Lowest bound of magnitude bins
+    default_mmax = np.inf if mmax is None else mmax  # Untruncated model
+    cellinfo[:, 2] = default_mmin
+    cellinfo[:, 3] = default_mmax
     if isinstance(fmd_file, str):
         ## When FMD-INFO file is provided (must have at least 3 columns (lon, lat, mmin)
         print(f'>> Read limits of FMD in "{fmd_file}"')
-        gridinfo = np.loadtxt(fmd_file, delimiter=';', comments='#')
+        gridinfo = np.loadtxt(fmd_file, delimiter=';', comments='#', ndmin=2)
         # Check GRIDINFO Format:
         # gridinfo[i,:] = [lon, lat, mmin, mmax]
         loaded_params = ''
@@ -439,20 +478,22 @@ def load_fmd_file(mbins_file, lons, lats, fmd_file=None, ibins=None, mmin=None, 
         elif gridinfo.shape[1] == 3:
             print(f'{fmd_file}:: No max. magnitude specified, will use Mmax = Inf (untruncated model)')
             loaded_params = 'Mmin'
-        elif gridinfo.shape[1] == 4:
+        elif gridinfo.shape[1] >= 4:
             print(f'{fmd_file}:: Will use max. magnitudes as specified in file')
             loaded_params = 'Mmin, Mmax'
 
         mmin_mesg_displayed = False
         mmax_mesg_displayed = False
+        nb_unmatched = 0
         for i in range(ncells):
             # Find cell index J in array GRIDINFO
             j = np.where((np.abs(gridinfo[:, 0] - cellinfo[i, 0]) < coord_precision) & \
                          (np.abs(gridinfo[:, 1] - cellinfo[i, 1]) < coord_precision) )[0]
             if len(j) == 0:
+                nb_unmatched += 1
                 if verbose:
                     print(f'{fmd_file}:: No match for cell with centroid at ' +
-                          f'({cellinfo[i, 0]:.6f}; {cellinfo[i, 1]})')
+                          f'({cellinfo[i, 0]:.6f}; {cellinfo[i, 1]}) --> use Mmin = {default_mmin}, Mmax = {default_mmax}')
                 continue
             elif len(j) > 1:
                 raise ValueError(f'{fmd_file}:: Found several lines with coordinates matching '
@@ -483,7 +524,10 @@ def load_fmd_file(mbins_file, lons, lats, fmd_file=None, ibins=None, mmin=None, 
                     mmax_mesg_displayed = True
                 cellinfo[i, 3] = mmax
 
-        print(f'{fmd_file}:: Loaded FMD parameters ({loaded_params}) for {ncells} cells')
+        print(f'{fmd_file}:: Loaded FMD parameters ({loaded_params}) for {ncells - nb_unmatched} cells')
+        if nb_unmatched > 0:
+            print(f'{fmd_file}:: WARNING !! {nb_unmatched} cells without match in file: default values used ' +
+                  f'(Mmin = {default_mmin}, Mmax = {default_mmax})')
 
     else:
         # No FMD_INFO file given, set uniform Mmin and Mmax values from input arguments or magnitude bins limits
@@ -572,7 +616,7 @@ def minmax_in_polygon_file(polygon_file: str, exclude_inf=False):
                 elif not exclude_inf:
                     zmin = zvalue
 
-            elif zvalue > zmax:
+            if zvalue > zmax:  # NB: not "elif", otherwise the first value never updates zmax
                 if exclude_inf and np.isfinite(zvalue):
                     zmax = zvalue
                 elif not exclude_inf:
@@ -645,54 +689,44 @@ def load_grid(filename: str, scaling_factor=1.0):
     return values, ncells, nbins, bin_ids
 
 
-def rates_to_csep(rates, mesh_step, magbins, verbose=True):
+def rates_to_csep(rates, cells, magbins, outputfile='csep_gridded_forecast.dat', duration=1.0,
+                  mindepth=0.0, maxdepth=30.0, verbose=True):
     """
-    Format gridded rates data into the CSEP default gridded-forecast format.
+    Format gridded rates into the CSEP default gridded-forecast format.
 
     CSEP format is a tab-delimited ASCII file with the following columns for each
     space-magnitude bin:
     LON_0   LON_1   LAT_0   LAT_1   DEPTH_0 DEPTH_1 MAG_0   MAG_1   RATE    FLAG(=1 if used, 0 otherwise)
     Each row represents a single space-magnitude bin and the entire forecast file
-    contains the rate for a specified time-horizon.
+    contains the expected number of events over the forecast horizon.
 
-    :param rates, numpy.ndarray, one cell per line, with columns ordered as follows: formatted
-        as rates[k,:] = [lon, lat, bin_i, bin_i+1, ..., bin_N]
+    :param rates: numpy.ndarray, one cell per line, as in "gridded_rates_per_cell.txt":
+        rates[k,:] = [lon, lat, bin_1, ..., bin_N] (events per time unit, in the cell)
+    :param cells: shapely.MultiPolygon, cell geometries (same order as RATES), in geographical coordinates.
+        Cells must be rectangles aligned with meridians and parallels (regular mesh with a step in degrees).
+    :param magbins: numpy.ndarray, magnitude bins [id, mmin, mmax] matching the columns of RATES
+    :param outputfile: str, output file name
+    :param duration: float, forecast horizon, in the time unit of the rates (expected number = rate x duration)
+    :param mindepth, maxdepth: float, depth range of the forecast, in km
     """
     ncells = rates.shape[0]
     nbins = magbins.shape[0]
-    mmins = magbins[:, 1]
-    mmaxs = magbins[:, 2]
+    if rates.shape[1] != nbins + 2:
+        raise ValueError(f'Inconsistent number of magnitude bins: {rates.shape[1] - 2} columns of rates, {nbins} bins')
+    if len(cells.geoms) != ncells:
+        raise ValueError(f'Inconsistent number of cells: {ncells} lines of rates, {len(cells.geoms)} polygons')
     csep_array = np.zeros((ncells * nbins, 10))
-    mindepth = 0
-    maxdepth = 30
-    flag = int(1)
-    outputfile = 'csep_gridded_forecast.dat'
-    k = -1  # Counter for valid cells
-    nb = 0  # Number of valid bin (with specified durations)
-
-    for i in range(ncells):
-        k += 1
-        nb += nbins
-        lon, lat = counts[i, 0:2]
+    for i, cell in enumerate(cells.geoms):
+        lon0, lat0, lon1, lat1 = cell.bounds
+        if not np.isclose(cell.area, (lon1 - lon0) * (lat1 - lat0), rtol=1E-6):
+            raise ValueError(f'Cell {i + 1} is not a longitude/latitude rectangle: CSEP export requires a regular ' +
+                             'mesh with a step in degrees')
         for j in range(nbins):
-            csep_array[k * nbins + j, :] = np.array([lon - 0.5 * mesh_step,
-                                         lon + 0.5 * mesh_step,
-                                         lat - 0.5 * mesh_step,
-                                         lat + 0.5 * mesh_step,
-                                         mindepth,
-                                         maxdepth,
-                                         mmins[j],
-                                         mmaxs[j],
-                                         rates[i, 2 + j],  # Seismic rate
-                                         flag])
-
-    # Update output array size (remove unused lines):
-    csep_array = csep_array[:nb, :]
+            csep_array[i * nbins + j, :] = [lon0, lon1, lat0, lat1, mindepth, maxdepth,
+                                            magbins[j, 1], magbins[j, 2], rates[i, 2 + j] * duration, 1]
     np.savetxt(outputfile,
                csep_array,
                delimiter="\t",
-               fmt=['%.3f']*8 + ['%.3g', '%d'])
+               fmt=['%.3f'] * 8 + ['%.6g', '%d'])
     if verbose:
-        print(f'{outputfile}:: {nb} space-magnitude bins written in CSEP format ({ncells * nbins - nb} bins without valid information on counts or durations)')
-
-
+        print(f'{outputfile}:: {ncells * nbins} space-magnitude bins written in CSEP format')
