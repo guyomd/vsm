@@ -8,7 +8,7 @@ import pygmt
 from argparse import ArgumentParser
 
 import shapely
-from vsm.lib.constructors import VSMRateConstructor
+from lib.constructors import VSMRateConstructor
 
 # TODO: Enable range indexing feature, e.g. 10-15 for cells from index 10 to 15 (inclusive)
 
@@ -89,6 +89,7 @@ class CommandLineParser():
             figure_path = output_figdir / 'vsm_rates.png'
         else:
             figure_path = Path(self.args.output_file)
+        figure_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Handle the case when multiple figures requested (i.e. multiple "-i" options):
         if (self.args.index is None):
@@ -131,13 +132,14 @@ def make_plot(mags, cat_rate=None, interp_rates=None, fmd_models=None, show_ab=F
     # Define plot variables:
     ymin = np.inf
     ymax = -np.inf
-    if interp_rates is not None:
-        ymin = min([ ymin, 10 ** np.floor(np.log10(interp_rates[0].min())) ])
+    # NB: Null rates (e.g. empty upper bins) are ignored to define the limits of the logarithmic axis
+    if (interp_rates is not None) and np.any(interp_rates[0] > 0):
+        ymin = min([ ymin, 10 ** np.floor(np.log10(interp_rates[0][interp_rates[0] > 0].min())) ])
         ymax = max([ ymax, 10 ** np.ceil(np.log10(interp_rates[0].max())) ])
-    if fmd_models is not None:
-        ymin = min([ ymin, 10 ** np.floor(np.log10(fmd_models[0].min())) ])
+    if (fmd_models is not None) and np.any(fmd_models[0] > 0):
+        ymin = min([ ymin, 10 ** np.floor(np.log10(fmd_models[0][fmd_models[0] > 0].min())) ])
         ymax = max([ymax, 10 ** np.ceil(np.log10(fmd_models[0].max()))])
-    if cat_rate is not None:
+    if (cat_rate is not None) and np.any(cat_rate > 0):
         ymin = min([ymin, 10 ** np.floor(np.log10(cat_rate[cat_rate > 0].min()))])
         ymax = max([ymax, 10 ** np.ceil(np.log10(cat_rate[cat_rate > 0].max()))])
     xmin = constr.bins[:, 1].min() - 0.5
@@ -353,7 +355,8 @@ if __name__ == "__main__":
             if args.no_model is False:
                 if len(a) == 0:
                     raise IndexError('No matching cell with non-NaN a-values !')
-                fmd_params = np.array([[cell_indices[j], a[j], da[j], b[j], db[j]] for j in range(len(cell_indices))])
+                # NB: cells with NaN/Inf a-values were removed: use the indices of the remaining cells (idxs, 0-based)
+                fmd_params = np.array([[idxs[j], a[j], da[j], b[j], db[j]] for j in range(len(a))])
 
         make_plot(mags,
                   cat_rate=cat_rate,

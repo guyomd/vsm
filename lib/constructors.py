@@ -3,13 +3,13 @@ from pathlib import Path
 from shapely.strtree import STRtree
 from tqdm import tqdm
 
-from vsm.lib.ioutils import (load_points,
+from lib.ioutils import (load_points,
                              load_polygons,
                              load_grid,
                              load_bins,
                              load_fmd_file,
                              ParameterSet)
-from vsm.lib.geoutils import convert_to_EPSG, get_multi_index_in_polygon
+from lib.geoutils import convert_to_EPSG, get_multi_index_in_polygon
 
 
 
@@ -27,8 +27,9 @@ class VSMRateConstructor():
         # Load parameters:
         self.params = ParameterSet()
         self.params.load_settings(configfile)
-        self.resultsdir = Path(self.params.output_dir)
-        self.figdir = Path(self.params.figures_dir)
+        # NB: Paths in the configuration file are relative to the directory of the configuration file:
+        self.resultsdir = self.vsmdir / self.params.output_dir
+        self.figdir = self.vsmdir / self.params.figures_dir
         # Load catalogue:
         self.epic, self.durs, self.mags, self.weights, uncertainties = load_points(
             self.vsmdir / self.params.epicenters_file)

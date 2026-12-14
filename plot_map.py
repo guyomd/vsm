@@ -93,9 +93,10 @@ if __name__ == "__main__":
                         default="roma")
 
     parser.add_argument('-e', '--overlay-events',
-                        help="Overlay earthquakes from the catalogue which verify TMIN < T < TMAX and MAGMIN < M < MAGMAX",
-                        nargs=4,
-                        metavar=('MAGMIN', 'MAGMAX', 'TMIN', 'TMAX'),
+                        help="Overlay earthquakes from the catalogue with MAGMIN <= M < MAGMAX. Two extra values " +
+                             "(former TMIN TMAX) are accepted for backward compatibility, and ignored",
+                        nargs='+',
+                        metavar=('MAGMIN', 'MAGMAX'),
                         default=None,
                         type=float)
 
@@ -188,8 +189,12 @@ if __name__ == "__main__":
 
     # Load earthquakes epicentres, if required:
     if args.overlay_events is not None:
+        if len(args.overlay_events) not in (2, 4):
+            parser.error('option -e/--overlay-events requires 2 values: MAGMIN MAGMAX')
+        if len(args.overlay_events) == 4:
+            print('>> WARNING !! Option "-e": TMIN and TMAX are ignored (the catalogue contains durations, not dates)')
         mp_epic, durs, mags, weights, uncert = load_points(prms.epicenters_file)
-        limits = np.array([0] + args.overlay_events)
+        limits = np.array([0] + args.overlay_events[:2])
         mp_epic_sel, m_sel, d_sel, w_sel = select_events(mp_epic, mags, durs, weights, bounding_box, limits)
         print(f'>> Overlay {len(mp_epic_sel.geoms)} epicenters with {limits[1]} <= M < {limits[2]}')
     else:
@@ -209,6 +214,9 @@ if __name__ == "__main__":
             tmpfiles.append(prefix + "_z.tmp")
             mpoly, zvalues = load_polygons(inputfile)
             in0 = (zvalues != 0.0).nonzero()[0]
+            if len(in0) == 0:
+                print(f'>> WARNING !! All Z-values are null in "{inputfile}": no map produced')
+                continue
             zvalues = zvalues[in0]
             mpoly = MultiPolygon([mpoly.geoms[i] for i in in0])
             polygons_to_file(tmpfiles[-1], mpoly, zvalues)
@@ -284,6 +292,15 @@ if __name__ == "__main__":
             cmin = args.range[0]
             cmax = args.range[1]
         print(f'>> Range of Z-values: [{cmin:.3g}; {cmax:.3g}]')
+        if not (np.isfinite(cmin) and np.isfinite(cmax)):
+            print(f'>> WARNING !! No finite Z-value in "{inputfile}": no map produced')
+            for file in tmpfiles:
+                os.remove(file)
+            continue
+        if cmin == cmax:
+            # Uniform values: widen the colour scale around the value
+            delta = 0.5 if cmin == 0 else 0.05 * abs(cmin)
+            cmin, cmax = cmin - delta, cmax + delta
         
         # Set title:
         if args.title is None:
@@ -348,4 +365,4 @@ if __name__ == "__main__":
                 os.remove(file)
     
     
-    
+    

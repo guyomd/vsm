@@ -9,7 +9,7 @@ from shapely import Point, Polygon, MultiPolygon, MultiPoint
 import numpy as np
 from tqdm import tqdm
 
-from vsm.lib.grt_ml import cumulative_fmd
+from lib.grt_ml import cumulative_fmd
 
 
 
@@ -95,6 +95,9 @@ def map_polygons(polygons_file: str,
     if title is not None:  # Add title
         figframe = [figframe, f'+t"{title}"']
 
+    # NB: The figure must be created before the colormap, so that the colormap is attached to this figure
+    #     (otherwise, when several maps are drawn in a row, a map may use the colormap of the previous one):
+    fig = pygmt.Figure()
     if clim:
         if logscale:
             zlim_str = f'{min(clim)}/{max(clim)}/3+l'
@@ -105,7 +108,6 @@ def map_polygons(polygons_file: str,
                       series=zlim_str,
                       background="o")
 
-    fig = pygmt.Figure()
     mapbounds = [limits[0] - spatial_buffer, 
                  limits[1] + spatial_buffer,
                  limits[2] - spatial_buffer, 
@@ -501,4 +503,4 @@ def ab_distrib_2d(a_values, b_values, z_values, amean=None, bmean=None, arange=N
 
     if filename:
         fig.savefig(filename, dpi=300)
-    return fig
+    return fig
