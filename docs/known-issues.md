@@ -1,6 +1,6 @@
 # Known issues and pitfalls
 
-[Documentation home](README.md) · [Workflow](workflow.md) · [Configuration](configuration.md) · [Scripts](scripts.md) · [Input formats](input-formats.md) · [Output formats](output-formats.md) · **Known issues**
+[Documentation home](README.md) · [Quick start](quickstart.md) · [Workflow](workflow.md) · [Configuration](configuration.md) · [Scripts](scripts.md) · [Input formats](input-formats.md) · [Output formats](output-formats.md) · **Known issues**
 
 Behaviours of the current code (branch `concentric` with the fixes of [PR #4](https://github.com/guyomd/vsm/pull/4)
 and [PR #6](https://github.com/guyomd/vsm/pull/6)) worth knowing before a production run.

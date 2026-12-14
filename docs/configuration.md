@@ -1,6 +1,6 @@
 # Configuration file (`parameters.txt`)
 
-[Documentation home](README.md) · [Workflow](workflow.md) · **Configuration** · [Scripts](scripts.md) · [Input formats](input-formats.md) · [Output formats](output-formats.md) · [Known issues](known-issues.md)
+[Documentation home](README.md) · [Quick start](quickstart.md) · [Workflow](workflow.md) · **Configuration** · [Scripts](scripts.md) · [Input formats](input-formats.md) · [Output formats](output-formats.md) · [Known issues](known-issues.md)
 
 Every VSM script takes the same configuration file as first argument. It is read by
 `lib.ioutils.ParameterSet.load_settings()`.

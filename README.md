@@ -1,9 +1,13 @@
 <p align="center">
-  <img src="docs/images/vsm_logo.svg" alt="VSM - Voronoi-based Seismicity Models" width="520"/>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/vsm_logo_dark.svg"/>
+    <img src="docs/images/vsm_logo.svg" alt="VSM - Voronoi-based Seismicity Models" width="520"/>
+  </picture>
 </p>
 
 <p align="center">
   <b>Data-driven seismicity models based on Voronoi diagrams</b><br/>
+  <a href="docs/quickstart.md"><b>Quick start</b></a> ·
   <a href="docs/workflow.md">Workflow</a> ·
   <a href="docs/configuration.md">Configuration</a> ·
   <a href="docs/scripts.md">Scripts</a> ·
@@ -40,20 +44,14 @@ pip install numpy scipy "shapely>=2.1" pyproj tqdm pygmt
 cd my_project/          # holds parameters.txt and the input files
 python3 /path/to/vsm/voronoi2density.py parameters.txt        # rates per cell and per magnitude bin
 python3 /path/to/vsm/compute_ab_values.py parameters.txt      # a, b per cell
-python3 /path/to/vsm/plot_map.py parameters.txt results/b_cells.txt -c roma --tight
+python3 /path/to/vsm/plot_map.py parameters.txt results/b_cells.txt -x --tight
 ```
 
-A complete synthetic example is in [`examples/ex_01_synthetics_regular_mesh`](examples/ex_01_synthetics_regular_mesh).
+New to VSM? The **[quick start guide](docs/quickstart.md)** runs the synthetic example of
+[`examples/ex_01_synthetics_regular_mesh`](examples/ex_01_synthetics_regular_mesh) in a few minutes, then shows
+how to plug in your own catalogue.
 
-```mermaid
-flowchart LR
-    I[(Catalogue<br/>bins<br/>bounds or zones)] --> V[voronoi2density.py]
-    V --> R[(Rates per cell<br/>and per bin)]
-    R --> C[compute_ab_values.py]
-    C --> AB[(a, b, σa, σb, ρ<br/>per cell)]
-    R --> P[plot_map.py<br/>plot_fmd.py<br/>plot_rates.py]
-    AB --> P
-```
+![VSM at a glance: inputs, voronoi2density.py, compute_ab_values.py, plots](docs/images/diagram_overview.svg)
 
 ## Package contents
 

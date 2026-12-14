@@ -1,6 +1,6 @@
 # Output file formats
 
-[Documentation home](README.md) · [Workflow](workflow.md) · [Configuration](configuration.md) · [Scripts](scripts.md) · [Input formats](input-formats.md) · **Output formats** · [Known issues](known-issues.md)
+[Documentation home](README.md) · [Quick start](quickstart.md) · [Workflow](workflow.md) · [Configuration](configuration.md) · [Scripts](scripts.md) · [Input formats](input-formats.md) · **Output formats** · [Known issues](known-issues.md)
 
 All result files are written in `output_directory_for_files` (noted `<output>/`), and the results of the
 bootstrap realisations in `<output>/bootstrap/`. Two formats are used:
@@ -109,16 +109,7 @@ latitude, magnitude. Events merged as duplicates by the Poisson resampling appea
 
 ### Summary
 
-```mermaid
-flowchart LR
-    V[voronoi2density.py] --> A["gridded_rates_per_cell.txt<br/>rates_per_cell_bin_*.txt"]
-    V -. counts .-> B["gridded_counts_per_cell.txt<br/>counts_per_cell_bin_*.txt"]
-    V -. densities .-> C["gridded_densities_per_time_and_km2.txt<br/>density_per_time_and_km2_bin_*.txt"]
-    V -. diagrams .-> D["voronoi_diagram_bin_*.txt"]
-    V -- "bootstrap" --> E["*_std* files"]
-    V -- "bootstrap" --> F["bootstrap/gridded_rates_per_cell_bs_*.txt"]
-    V -. "bootstrap + save" .-> G["bootstrap/*_bs_*.txt<br/>catalog_bin_*_bs_*.txt (catalogues)"]
-```
+![Files written by voronoi2density.py](images/diagram_outputs.svg)
 
 ---
 

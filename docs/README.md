@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="images/vsm_logo.svg" alt="VSM - Voronoi-based Seismicity Models" width="480"/>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/vsm_logo_dark.svg"/>
+    <img src="images/vsm_logo.svg" alt="VSM - Voronoi-based Seismicity Models" width="480"/>
+  </picture>
 </p>
 
 # VSM documentation
@@ -11,6 +14,7 @@ parameters.
 
 | Page | What it covers |
 |---|---|
+| [Quick start](quickstart.md) | Run the synthetic example in a few minutes, then adapt it to your own catalogue (minimal input files and `parameters.txt`) |
 | [Workflow](workflow.md) | Installation, principle of the method, step-by-step workflow for a **regular mesh** and for **polygonal zones**, propagation of uncertainties |
 | [Configuration file](configuration.md) | Every keyword of `parameters.txt`: syntax, default value, effect, and which script reads it |
 | [Command-line reference](scripts.md) | Syntax and options of every script (`voronoi2density.py`, `compute_ab_values.py`, `plot_*.py`, utilities) |
@@ -27,35 +31,7 @@ parameters.
 
 ## Overview
 
-```mermaid
-flowchart LR
-    subgraph IN[Inputs]
-        CAT[(Catalogue)]
-        BINS[(Magnitude bins)]
-        GEO[(Bounds or<br/>polygonal cells)]
-        CFG[[parameters.txt]]
-        FMD[(FMD limits<br/>optional)]
-        PRI[(b priors<br/>optional)]
-    end
-    V2D[voronoi2density.py]
-    CAB[compute_ab_values.py]
-    PLT[plot_map.py<br/>plot_fmd.py<br/>plot_rates.py ...]
-    R1[(Rates per cell<br/>and per bin)]
-    R2[(a, b, da, db, rho,<br/>Mc, Mmax per cell)]
-    FIG[/Figures/]
-    CAT --> V2D
-    BINS --> V2D
-    GEO --> V2D
-    CFG --> V2D
-    V2D --> R1 --> CAB
-    FMD --> CAB
-    PRI --> CAB
-    CFG --> CAB
-    CAB --> R2
-    R1 --> PLT
-    R2 --> PLT
-    PLT --> FIG
-```
+![VSM at a glance: inputs, voronoi2density.py, compute_ab_values.py, plots](images/diagram_overview.svg)
 
 ## Reference
 

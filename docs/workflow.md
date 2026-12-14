@@ -1,6 +1,6 @@
 # Workflow
 
-[Documentation home](README.md) · **Workflow** · [Configuration](configuration.md) · [Scripts](scripts.md) · [Input formats](input-formats.md) · [Output formats](output-formats.md) · [Known issues](known-issues.md)
+[Documentation home](README.md) · [Quick start](quickstart.md) · **Workflow** · [Configuration](configuration.md) · [Scripts](scripts.md) · [Input formats](input-formats.md) · [Output formats](output-formats.md) · [Known issues](known-issues.md)
 
 - [1. Installation](#1-installation)
 - [2. Principle of the method](#2-principle-of-the-method)
@@ -96,45 +96,14 @@ concentric crowns per cell. Right: resulting rates on a 1° mesh (`rates_per_cel
 
 ## 3. Workflow at a glance
 
-```mermaid
-flowchart TD
-    A[Prepare the inputs<br/>catalogue, bins, bounds or zones] --> B[Write parameters.txt]
-    B --> C{Mesh type}
-    C -- "mesh_discretization_step" --> D[Regular mesh<br/>squares in deg or km]
-    C -- "file_for_polygonal_cells_definition" --> E[Polygonal zones<br/>GMT polygon file]
-    D --> F
-    E --> F
-    F["python3 voronoi2density.py parameters.txt<br/>rates per cell and per magnitude bin"]
-    F --> G{"nb_bootstrap_samples > 0 ?"}
-    G -- no --> H["python3 compute_ab_values.py parameters.txt"]
-    G -- yes --> I["python3 compute_ab_values.py -u parameters.txt"]
-    H --> J[ab_values.txt, a_cells.txt, b_cells.txt ...]
-    I --> K[ab_values_bootstrap.txt, a_cells_bootstrap.txt ...]
-    J --> L[plot_map.py / plot_fmd.py / plot_rates.py]
-    K --> L
-```
+![The VSM workflow in five steps](images/diagram_workflow.svg)
 
 What happens inside `voronoi2density.py`:
 
-```mermaid
-flowchart TD
-    S[Load parameters, catalogue, bins] --> P[Project epicentres and bounds<br/>to the equal-area CRS]
-    P --> M[Build the mesh<br/>regular squares or polygons from file]
-    M --> B{"bootstrap?"}
-    B -- "no" --> L
-    B -- "yes" --> R["Draw nb_bootstrap_samples perturbed catalogues<br/>(locations, magnitudes, counts, durations)"]
-    R --> L
-    subgraph L[For each catalogue, in parallel, and for each magnitude bin]
-        direction TB
-        L1["Select events: inside bounds, Mmin ≤ M < Mmax"] --> L2[Voronoi diagram clipped to the bounds]
-        L2 --> L3["Concentric crowns<br/>(nb_concentric_subdivisions)"]
-        L3 --> L4[Intersect with every cell:<br/>counts, rates, densities]
-        L4 --> L5[Zero the cells whose centroid<br/>lies outside the bounds]
-    end
-    L --> O["Write rates (always), counts / densities /<br/>diagrams / catalogues (optional)"]
-    O --> Q{"bootstrap?"}
-    Q -- yes --> Z[Mean and standard deviation<br/>over the realisations]
-```
+![What voronoi2density.py does for each magnitude bin](images/diagram_voronoi2density.svg)
+
+Before this loop, the epicentres, the bounds and the mesh are projected to the equal-area CRS. After it, the
+rates are written (and, with a bootstrap, averaged over the realisations, see [section 6](#6-propagating-catalogue-uncertainties-bootstrap)).
 
 ---
 
@@ -289,21 +258,7 @@ With `nb_bootstrap_samples: K` (K > 0), `voronoi2density.py` draws K perturbed c
 whole computation for each of them, in parallel. The final rates are the mean over the K realisations, and
 the standard deviations are written in `*_std*` files.
 
-```mermaid
-flowchart LR
-    C[(Original catalogue<br/>with uncertainties)] --> P1[Locations<br/>2-D normal law on the<br/>uncertainty ellipse]
-    P1 --> P2[Counts<br/>N ~ Poisson N0,<br/>resampling with replacement]
-    P2 --> P3["Magnitudes<br/>M + N(0, σM) - β σM² / 2"]
-    P3 --> P4[Durations<br/>normal or uniform law]
-    P4 --> R1[Realisation 1]
-    P4 --> R2[Realisation 2]
-    P4 --> RK[Realisation K]
-    R1 --> V[Voronoi + rates<br/>per realisation]
-    R2 --> V
-    RK --> V
-    V --> S[Mean and std per cell and bin]
-    V --> AB["compute_ab_values.py -u<br/>a, b per realisation, then mean/std"]
-```
+![Propagation of uncertainties by bootstrap](images/diagram_bootstrap.svg)
 
 | Perturbation | Keyword (default) | Law |
 |---|---|---|
@@ -346,18 +301,7 @@ python3 /path/to/vsm/plot_rates.py -u -s parameters.txt
 
 ## 7. Estimating a and b (`compute_ab_values.py`)
 
-```mermaid
-flowchart TD
-    A["gridded_rates_per_cell.txt<br/>(or bootstrap/gridded_rates_per_cell_bs_*.txt with -u)"] --> B[For each cell]
-    F["Mmin, Mmax per cell<br/>fmd_info.txt or --mmin / --mmax<br/>or lowest bin edge, no truncation"] --> B
-    P["b prior per cell<br/>b_prior.txt or -b mean std"] --> B
-    B --> C{"define_completeness_<br/>automatically"}
-    C -- False --> D[Mc = Mmin]
-    C -- True --> E[Mc = lower edge of the bin<br/>with the highest rate]
-    D --> G
-    E --> G
-    G["Maximum likelihood, truncated G-R<br/>(Weichert 1980; Dutfoy 2020)<br/>optional normal prior on b, optional bounds on b"] --> H["a, b, σa, σb, ρab, Mc, area"]
-```
+![Estimation of a and b in every cell](images/diagram_ab_estimation.svg)
 
 - Only the bins whose lower edge is ≥ Mmin (and ≥ Mc) are used. The bin width must be constant.
 - An infinite Mmax (no truncation) is replaced internally by Mmax = 10.

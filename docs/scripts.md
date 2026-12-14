@@ -1,6 +1,6 @@
 # Command-line reference
 
-[Documentation home](README.md) · [Workflow](workflow.md) · [Configuration](configuration.md) · **Scripts** · [Input formats](input-formats.md) · [Output formats](output-formats.md) · [Known issues](known-issues.md)
+[Documentation home](README.md) · [Quick start](quickstart.md) · [Workflow](workflow.md) · [Configuration](configuration.md) · **Scripts** · [Input formats](input-formats.md) · [Output formats](output-formats.md) · [Known issues](known-issues.md)
 
 All scripts are run from the directory that contains the configuration file (paths in the configuration are
 relative to the current directory). `-h` prints the built-in help of the scripts that use `argparse`.

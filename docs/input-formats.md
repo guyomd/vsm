@@ -1,6 +1,6 @@
 # Input file formats
 
-[Documentation home](README.md) · [Workflow](workflow.md) · [Configuration](configuration.md) · [Scripts](scripts.md) · **Input formats** · [Output formats](output-formats.md) · [Known issues](known-issues.md)
+[Documentation home](README.md) · [Quick start](quickstart.md) · [Workflow](workflow.md) · [Configuration](configuration.md) · [Scripts](scripts.md) · **Input formats** · [Output formats](output-formats.md) · [Known issues](known-issues.md)
 
 | File | Keyword | Required | Delimiter | Read by |
 |---|---|---|---|---|
