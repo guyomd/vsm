@@ -178,7 +178,7 @@ per bin, `;`-delimited, cumulative rates λ(M ≥ lower edge of the bin), with `
 
 ## CSEP gridded forecast
 
-Written by `utils/convert_to_csep.py`, by default in `<output>/csep_gridded_forecast.dat`. Tab-delimited, no
+Written by `utils/convert_to_csep.py` (an illustrative utility, not fully verified, see [scripts](scripts.md#utilities-utils)), by default in `<output>/csep_gridded_forecast.dat`. Tab-delimited, no
 header, one line per (cell, magnitude bin), cells in the order of `gridded_rates_per_cell.txt` and bins in the
 order of the bins file:
 

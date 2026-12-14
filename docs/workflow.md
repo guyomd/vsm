@@ -224,7 +224,8 @@ skip_ab_if_missing_priors: True
 ...
 ```
 
-A Shapefile can be converted with `python3 utils/shapefile2gmt.py zones.shp zones.gmt`.
+A Shapefile can be converted with `python3 utils/shapefile2gmt.py zones.shp zones.gmt` (the `utils/` scripts
+are illustrative and not fully verified: check the result).
 
 > [!WARNING]
 > - The zones must not overlap and their union must be **a single polygon** (no gap between two groups of

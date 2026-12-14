@@ -63,7 +63,7 @@ how to plug in your own catalogue.
 | `plot_fmd.py` | Frequency-magnitude distribution of selected cells with their G-R model |
 | `plot_rates.py` | Comparison of catalogue, interpolated and modelled rates over the whole area or a group of cells |
 | `plot_distrib.py`, `plot_mixture_normal_distribs.py` | Distributions over the bootstrap realisations for one cell |
-| `utils/` | Shapefile conversion, goodness-of-fit tests (under development) |
+| `utils/` | Shapefile conversion, CSEP export, goodness-of-fit tests. Given for illustration or as examples of future applications: not fully verified nor finalised, errors and bugs are expected. |
 
 See the [documentation](docs/README.md) for the full description of the workflow, of every option and of
 every file format.

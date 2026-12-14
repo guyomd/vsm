@@ -14,6 +14,7 @@ and [PR #6](https://github.com/guyomd/vsm/pull/6)) worth knowing before a produc
 | Without `random_seed`, the epicentre jitter and the bootstrap draws are not seeded | Two runs are not byte-identical | Set `random_seed:` |
 | Cells missing from the FMD file get default limits (lowest bin edge, Mmax = ∞) | A warning is printed, but the fit may not use the intended limits | List every cell, with the centroid coordinates of `gridded_rates_per_cell.txt` |
 | A cell without any event | a = −∞, NaN for _b_ and the uncertainties | Mask these cells (`plot_map.py -x`) |
+| Scripts of `utils/` | Given for illustration or as examples of future applications, not fully verified nor finalised | Expect errors and bugs; check their results |
 | `utils/gof_tests.py` | Uses the first catalogue column as dates, whereas it now holds durations: not usable as is | — |
 | `examples/ex_02_france_old_format` | Catalogue with dates in column 1 (old format): not usable as is | Use `ex_01` as a template |
 | `__pycache__/*.pyc` files are tracked by git | Running the scripts modifies tracked files | `export PYTHONDONTWRITEBYTECODE=1`, or remove them from the repository |

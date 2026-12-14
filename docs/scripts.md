@@ -15,9 +15,9 @@ relative to the current directory). `-h` prints the built-in help of the scripts
 | [`plot_distrib.py`](#plot_distribpy) | Distribution of a value over bootstrap realisations, one cell | `bootstrap/*_bs_*.txt` | `distrib_pixel_<i>.png` |
 | [`plot_mixture_normal_distribs.py`](#plot_mixture_normal_distribspy) | Joint (a, b) distribution over bootstrap realisations, one cell | `bootstrap/ab_values_bs_*.txt` | `ab_mixture_cell_<i>.png` |
 | [`make_plots.py`](#make_plotspy) | Standard set of maps and FMDs in one command | results | figures |
-| [`utils/shapefile2gmt.py`](#utilsshapefile2gmtpy) | Shapefile to GMT polygons | `.shp` | `.gmt` |
-| [`utils/gof_tests.py`](#utilsgof_testspy) | Goodness-of-fit (under development) | `ab_values.txt`, catalogue | figure |
-| [`utils/convert_to_csep.py`](#utilsconvert_to_cseppy) | CSEP gridded-forecast export (regular mesh in degrees) | `gridded_rates_per_cell.txt` | `csep_gridded_forecast.dat` |
+| [`utils/shapefile2gmt.py`](#utilsshapefile2gmtpy) | Shapefile to GMT polygons (illustrative, see [utilities](#utilities-utils)) | `.shp` | `.gmt` |
+| [`utils/gof_tests.py`](#utilsgof_testspy) | Goodness-of-fit (illustrative, under development) | `ab_values.txt`, catalogue | figure |
+| [`utils/convert_to_csep.py`](#utilsconvert_to_cseppy) | CSEP gridded-forecast export, regular mesh in degrees (illustrative) | `gridded_rates_per_cell.txt` | `csep_gridded_forecast.dat` |
 
 **Cell indices.** Cells are numbered from 1 in the order of `gridded_rates_per_cell.txt` and of the `Pol <i>`
 headers of the GMT files. `plot_fmd.py`, `plot_rates.py`, `plot_distrib.py`, `plot_mixture_normal_distribs.py`
@@ -254,6 +254,12 @@ python3 make_plots.py CONFIGFILE [voronoi_polygons|polygons|cells] [rates] [dens
 An unknown option stops the script with an error. Per-bin files with only zero values are skipped.
 
 ---
+
+## Utilities (`utils/`)
+
+> [!WARNING]
+> The scripts of the `utils/` folder are given **for illustration**, or as examples of future
+> applications. They are not fully verified nor finalised: errors and bugs are expected when using them.
 
 ## `utils/shapefile2gmt.py`
 

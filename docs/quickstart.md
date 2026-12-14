@@ -132,7 +132,8 @@ file_for_polygonal_cells_definition: zones.gmt
 ...
 ```
 
-A Shapefile can be converted with `python3 $VSM/utils/shapefile2gmt.py zones.shp zones.gmt`.
+A Shapefile can be converted with `python3 $VSM/utils/shapefile2gmt.py zones.shp zones.gmt` (the `utils/`
+scripts are illustrative and not fully verified: check the result).
 
 ## 4. Five things to know before going further
 
